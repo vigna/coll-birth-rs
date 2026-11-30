@@ -1411,6 +1411,20 @@ lcg64!(0xd1342543de82ef95);
 #[cfg(feature = "lcg_64_64_0x5851f42d4c957f2d")]
 lcg64!(0x5851f42d4c957f2d);
 
+// The three multipliers for modulus 2⁶⁴ of Table 4 of L'Ecuyer, “Tables of
+// linear congruential generators of different sizes and good lattice
+// structure”: 2862933555777941757, 3202034522624059733, and
+// 3935559000370003845, which have the best figures of merit M₈, M₁₆, and M₃₂,
+// respectively (f₂ = 0.8077, 0.6992, and 0.8397).
+#[cfg(feature = "lcg_64_64_0x27bb2ee687b0b0fd")]
+lcg64!(0x27bb2ee687b0b0fd);
+
+#[cfg(feature = "lcg_64_64_0x2c6fe96ee78b6955")]
+lcg64!(0x2c6fe96ee78b6955);
+
+#[cfg(feature = "lcg_64_64_0x369dea0f31a53f85")]
+lcg64!(0x369dea0f31a53f85);
+
 // ----- Middle-square Weyl-sequence (Widynski) counter variant -------------------------
 
 #[cfg(feature = "MSWS-CTR")]

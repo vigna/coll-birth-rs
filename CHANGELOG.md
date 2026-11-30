@@ -9,6 +9,12 @@
   of Steele and Vigna and with the multiplier of Knuth's MMIX (in both cases,
   with increment one).
 
+- Features `lcg_64_64_0x27bb2ee687b0b0fd`, `lcg_64_64_0x2c6fe96ee78b6955`, and
+  `lcg_64_64_0x369dea0f31a53f85` for the 64-bit affine congruential generators
+  with the three multipliers for modulus 2⁶⁴ of Table 4 of L'Ecuyer's “Tables
+  of linear congruential generators of different sizes and good lattice
+  structure” (with increment one).
+
 ## [0.3.3] - 2026-11-12
 
 ### New

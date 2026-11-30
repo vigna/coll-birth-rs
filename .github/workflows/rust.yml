@@ -63,6 +63,9 @@ jobs:
           - lcg_64_64_0xa5b9ee81534fa94d
           - lcg_64_64_0xd1342543de82ef95
           - lcg_64_64_0x5851f42d4c957f2d
+          - lcg_64_64_0x27bb2ee687b0b0fd
+          - lcg_64_64_0x2c6fe96ee78b6955
+          - lcg_64_64_0x369dea0f31a53f85
           - "MSWS-CTR"
           - ranlux_0
           - ranlux_1
@@ -121,6 +124,9 @@ jobs:
           - lcg_64_64_0xa5b9ee81534fa94d
           - lcg_64_64_0xd1342543de82ef95
           - lcg_64_64_0x5851f42d4c957f2d
+          - lcg_64_64_0x27bb2ee687b0b0fd
+          - lcg_64_64_0x2c6fe96ee78b6955
+          - lcg_64_64_0x369dea0f31a53f85
           - "MSWS-CTR"
           - ranlux_0
           - ranlux_1

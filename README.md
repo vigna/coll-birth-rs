@@ -260,7 +260,7 @@ the others need a sequential pre-scan of the output.
 | `romuduo`, `romuduojr`, `romutrio`                         | Overton's [Romu] generators RomuDuo, RomuDuoJr, and RomuTrio                        |   64 | pre-scan   |
 | `romutrio32`                                               | Overton's [Romu] generator RomuTrio32                                               |   32 | pre-scan   |
 | `lcg_32_32_0xec65035`, `lcg_32_32_0x915f77f5`              | The affine congruential generator *x* ↦ *ax* + 1 mod 2³²                            |   32 | jump-ahead |
-| `lcg_64_64_0xa5b9ee81534fa94d`, `lcg_64_64_0xd1342543de82ef95`, `lcg_64_64_0x5851f42d4c957f2d` | The affine congruential generator *x* ↦ *ax* + 1 mod 2⁶⁴ |   64 | jump-ahead |
+| `lcg_64_64_0xa5b9ee81534fa94d`, `lcg_64_64_0xd1342543de82ef95`, `lcg_64_64_0x5851f42d4c957f2d`, `lcg_64_64_0x27bb2ee687b0b0fd`, `lcg_64_64_0x2c6fe96ee78b6955`, `lcg_64_64_0x369dea0f31a53f85` | The affine congruential generator *x* ↦ *ax* + 1 mod 2⁶⁴ |   64 | jump-ahead |
 | `mwc_128_64_0xff96d28c3f3329da`, `mwc_128_64_0xffebb71d94fcdaf9`, `mwc_128_64_0xff6da236274e252e` | A multiply-with-carry generator with 64-bit digits and lag 1 |   64 | jump-ahead |
 | `mwc_192_64_0xffa04e67b3c95d86`, `mwc_192_64_0xff4e24dd418f5433` | A multiply-with-carry generator with 64-bit digits and lag 2                  |   64 | jump-ahead |
 | `mwc_256_64_0xfff62cf2ccc0cdaf`, `mwc_256_64_0xff32e7e2bdcb0a33` | A multiply-with-carry generator with 64-bit digits and lag 3                  |   64 | jump-ahead |
