@@ -1346,7 +1346,7 @@ impl Prng {
 // Truncated 64-bit LCG x ↦ A·x + 1 over the full 64-bit word, parameterized by the
 // multiplier A. The macro lets new multipliers be added with a single gated
 // invocation (see below), exactly like the MWC families above.
-#[cfg(feature = "lcg_64_64_0xa5b9ee81534fa94d")]
+#[cfg(feature = "_lcg64")]
 macro_rules! lcg64 {
     ($a:expr) => {
         const LCG64_A: u64 = $a;
@@ -1399,6 +1399,17 @@ macro_rules! lcg64 {
 // f₂ = 0.977689 (figure of merit in two dimensions)
 #[cfg(feature = "lcg_64_64_0xa5b9ee81534fa94d")]
 lcg64!(0xa5b9ee81534fa94d);
+
+// The 64-bit multiplier of Table 6 of Steele and Vigna, “Computationally easy,
+// spectrally good multipliers for congruential pseudorandom number generators”
+// (f₂ = 0.9586).
+#[cfg(feature = "lcg_64_64_0xd1342543de82ef95")]
+lcg64!(0xd1342543de82ef95);
+
+// The multiplier 6364136223846793005 of Knuth's MMIX (f₂ = 0.6431); note that
+// the increment is one, and not 1442695040888963407 as in MMIX.
+#[cfg(feature = "lcg_64_64_0x5851f42d4c957f2d")]
+lcg64!(0x5851f42d4c957f2d);
 
 // ----- Middle-square Weyl-sequence (Widynski) counter variant -------------------------
 

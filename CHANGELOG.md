@@ -1,5 +1,14 @@
 # Change Log
 
+## [Unreleased]
+
+### New
+
+- Features `lcg_64_64_0xd1342543de82ef95` and `lcg_64_64_0x5851f42d4c957f2d`
+  for the 64-bit affine congruential generators with the multiplier of Table 6
+  of Steele and Vigna and with the multiplier of Knuth's MMIX (in both cases,
+  with increment one).
+
 ## [0.3.3] - 2026-11-12
 
 ### New

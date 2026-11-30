@@ -36,8 +36,9 @@ codegen-units = 1
 # enables the internal _prng marker, which lets the build emit a single clear error
 # (rather than a cascade of unresolved-Prng errors) when none is selected. MWC features
 # also enable the internal _mwc marker, so that MWCX and LACUNARY can check that an MWC
-# generator is selected; similarly, RANLUX features enable the internal _ranlux marker.
-# Do not enable _prng, _mwc, or _ranlux directly.
+# generator is selected; similarly, RANLUX features enable the internal _ranlux marker,
+# and the features of 64-bit LCGs enable the internal _lcg64 marker, which gates their
+# common definition. Do not enable _prng, _mwc, _ranlux, or _lcg64 directly.
 #
 # MWCX is not a generator: combined with an MWC feature, it applies the scrambler X
 # (output digit xored with the carry) to its output. LACUNARY is not a generator
@@ -52,6 +53,7 @@ codegen-units = 1
 _prng = []
 _mwc = []
 _ranlux = []
+_lcg64 = []
 MWCX = []
 LACUNARY = []
 mwc_128_64_0xff96d28c3f3329da = ["_prng", "_mwc"]
@@ -72,7 +74,9 @@ romutrio = ["_prng"]
 romutrio32 = ["_prng"]
 lcg_32_32_0xec65035 = ["_prng"]
 lcg_32_32_0x915f77f5 = ["_prng"]
-lcg_64_64_0xa5b9ee81534fa94d = ["_prng"]
+lcg_64_64_0xa5b9ee81534fa94d = ["_prng", "_lcg64"]
+lcg_64_64_0xd1342543de82ef95 = ["_prng", "_lcg64"]
+lcg_64_64_0x5851f42d4c957f2d = ["_prng", "_lcg64"]
 MSWS-CTR = ["_prng"]
 ranlux_0 = ["_prng", "_ranlux"]
 ranlux_1 = ["_prng", "_ranlux"]
