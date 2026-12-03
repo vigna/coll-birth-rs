@@ -257,6 +257,7 @@ the others need a sequential pre-scan of the output.
 | `sirius64`                                                 | Zapparoli's [Sirius64]: a counter with golden-ratio increment followed by a mixing function |   64 | jump-ahead |
 | `wyrand`                                                   | [WyRand]: a counter followed by a folded 64×64 → 128 bit multiplication             |   64 | jump-ahead |
 | `MSWS-CTR`                                                 | Widynski's [Squares] (64-bit output, five rounds) with key `0x9e3779b97f4a7c15`: a counter-based version of his [middle-square Weyl-sequence generator] |   64 | jump-ahead |
+| `xoroshiro128pp`                                           | Blackman and Vigna's [xoroshiro128++], with a state expanded from the seed by SplitMix |   64 | jump-ahead |
 | `romuduo`, `romuduojr`, `romutrio`                         | Overton's [Romu] generators RomuDuo, RomuDuoJr, and RomuTrio                        |   64 | pre-scan   |
 | `romutrio32`                                               | Overton's [Romu] generator RomuTrio32                                               |   32 | pre-scan   |
 | `lcg_32_32_0xec65035`, `lcg_32_32_0x915f77f5`              | The affine congruential generator *x* ↦ *ax* + 1 mod 2³²                            |   32 | jump-ahead |
@@ -519,6 +520,7 @@ stimulated me to investigate space-time tradeoffs and publish this crate.
 [SplitMix]: https://doi.org/10.1145/2660193.2660195
 [Sirius64]: https://github.com/matteo65/Sirius64
 [Romu]: https://arxiv.org/abs/2002.11331
+[xoroshiro128++]: https://prng.di.unimi.it/xoroshiro128plusplus.c
 [Squares]: https://arxiv.org/abs/2004.06278
 [middle-square Weyl-sequence generator]: https://arxiv.org/abs/1704.00358
 [Scrambled Multiply-with-Carry Pseudorandom Number Generators]: https://arxiv.org/abs/2610.27313

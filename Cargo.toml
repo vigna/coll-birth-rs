@@ -1,6 +1,6 @@
 [package]
 name = "coll-birth"
-version = "0.3.4"
+version = "0.3.5"
 edition = "2024"
 rust-version = "1.85"
 authors = [
@@ -87,3 +87,4 @@ ranlux_2 = ["_prng", "_ranlux"]
 ranlux_3 = ["_prng", "_ranlux"]
 ranlux_4 = ["_prng", "_ranlux"]
 sirius64 = ["_prng"]
+xoroshiro128pp = ["_prng"]

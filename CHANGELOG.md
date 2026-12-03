@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.3.5] - 2026-12-04
+
+### New
+
+- `xoroshiro128pp` feature.
+
 ## [0.3.4] - 2026-12-01
 
 ### New

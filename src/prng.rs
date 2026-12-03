@@ -1122,6 +1122,154 @@ impl Prng {
     }
 }
 
+// ----- xoroshiro128++ -----------------------------------------------------------------
+//
+// https://prng.di.unimi.it/xoroshiro128plusplus.c
+
+// One step of SplitMix, used to expand the 64-bit seed into the state.
+#[cfg(feature = "xoroshiro128pp")]
+#[inline(always)]
+fn splitmix(z: &mut u64) -> u64 {
+    *z = z.wrapping_add(0x9e3779b97f4a7c15);
+    let mut w = *z;
+    w = (w ^ (w >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    w = (w ^ (w >> 27)).wrapping_mul(0x94d049bb133111eb);
+    w ^ (w >> 31)
+}
+
+#[cfg(feature = "xoroshiro128pp")]
+#[derive(Clone, Copy)]
+pub struct Prng {
+    s: [u64; 2],
+}
+
+#[cfg(feature = "xoroshiro128pp")]
+impl Prng {
+    pub const NAME: &str = "xoroshiro128++";
+
+    // The coefficients of degree less than 128 of the characteristic polynomial
+    // of the state transition (bit k is the coefficient of degree k; the
+    // coefficient of degree 128 is implicit).
+    const CHAR_POLY: u128 = 0x0031bcf2f855d6e5_8dae70779760b081;
+
+    pub fn new(seed: u64) -> Self {
+        // SplitMix expansion of the 64-bit seed into the 128-bit state; every
+        // seed (including 0) maps to a valid nonzero state.
+        let mut z = seed;
+        let s0 = splitmix(&mut z);
+        let s1 = splitmix(&mut z);
+        Self { s: [s0, s1] }
+    }
+
+    #[inline(always)]
+    pub fn next_u64(&mut self) -> u64 {
+        let s0 = self.s[0];
+        let mut s1 = self.s[1];
+        let result = s0.wrapping_add(s1).rotate_left(17).wrapping_add(s0);
+        s1 ^= s0;
+        self.s[0] = s0.rotate_left(49) ^ s1 ^ (s1 << 21);
+        self.s[1] = s1.rotate_left(28);
+        result
+    }
+
+    // The following three functions are a port of
+    // https://prng.di.unimi.it/f2x.c, which performs arithmetic in the ring of
+    // polynomials over 𝐅₂ modulo the characteristic polynomial; an element of
+    // the ring fits a u128.
+
+    // Returns a · x.
+    fn mul_x(a: u128) -> u128 {
+        let r = a << 1;
+        if a >> 127 != 0 {
+            r ^ Self::CHAR_POLY
+        } else {
+            r
+        }
+    }
+
+    // Returns a · b (Horner's rule on the bits of a, from the top).
+    fn mul_mod(a: u128, b: u128) -> u128 {
+        let mut r = 0;
+        for k in (0..128).rev() {
+            r = Self::mul_x(r);
+            if a >> k & 1 != 0 {
+                r ^= b;
+            }
+        }
+        r
+    }
+
+    // Returns xⁿ (square-and-multiply on the bits of n, from the top).
+    fn jump_poly(n: u64) -> u128 {
+        let mut poly = 1;
+        for k in (0..64).rev() {
+            poly = Self::mul_mod(poly, poly);
+            if n >> k & 1 != 0 {
+                poly = Self::mul_x(poly);
+            }
+        }
+        poly
+    }
+
+    pub fn try_skip(&mut self, n: u64) -> Result<(), ()> {
+        // A step multiplies the state by x in the ring above, so n steps
+        // multiply it by xⁿ, which is applied to the state with the
+        // accumulate-and-step loop of the jump functions of the reference
+        // implementation.
+        let poly = Self::jump_poly(n);
+        let mut s = [0; 2];
+        for b in 0..128 {
+            if poly >> b & 1 != 0 {
+                s[0] ^= self.s[0];
+                s[1] ^= self.s[1];
+            }
+            self.next_u64();
+        }
+        self.s = s;
+        Ok(())
+    }
+}
+
+#[cfg(all(test, feature = "xoroshiro128pp"))]
+mod xoroshiro_tests {
+    use super::Prng;
+
+    // The first 10 outputs of the reference implementation with a state
+    // expanded by SplitMix from the seed 0.
+    #[test]
+    fn test_reference_outputs() {
+        const EXPECTED: [u64; 10] = [
+            8027914721839836897,
+            13805533416164201645,
+            5256508173613850168,
+            7973558954284022901,
+            8526501294691771125,
+            6116102375994396471,
+            16028966417245382669,
+            12808598746819302742,
+            15824426267781808726,
+            5829521525559713354,
+        ];
+        let mut prng = Prng::new(0);
+        for (i, &expected) in EXPECTED.iter().enumerate() {
+            assert_eq!(prng.next_u64(), expected, "output {i}");
+        }
+    }
+
+    // The jump polynomials for 2⁶⁴ and 2⁹⁶ steps must be those of jump() and
+    // long_jump() in the reference implementation.
+    #[test]
+    fn test_reference_jump_polynomials() {
+        let half = Prng::jump_poly(1 << 63);
+        let mut poly = Prng::mul_mod(half, half);
+        assert_eq!(poly, 0x0992ccaf6a6fca05_2bd7a6a6e99c2ddc);
+        for _ in 0..32 {
+            poly = Prng::mul_mod(poly, poly);
+        }
+        assert_eq!(poly, 0x9c6e6877736c46e3_360fd5f2cf8d5d99);
+    }
+}
+
 // ----- Romu family --------------------------------------------------------------------
 
 #[cfg(feature = "romuduo")]
