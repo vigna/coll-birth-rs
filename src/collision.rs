@@ -30,9 +30,9 @@ use crate::util::Stopwatch;
 /// more powerful alternatives using the same amount of memory, and
 /// [`run_test_parallel`] is the parallel counterpart of all three.
 ///
-/// Returns the number of collisions and the number of points, which is always
-/// `buf.len()` (other runners return the number of points actually kept, on
-/// which the null distribution is conditioned).
+/// Returns the number of collisions and the number of points; the latter is
+/// always `buf.len()` (other runners return the number of points actually kept,
+/// on which the null distribution is conditioned).
 pub fn run_collision<T: Cell, const DIM: usize, const FULL: bool>(
     prng: &mut Prng,
     params: &GridParams,
@@ -57,18 +57,17 @@ pub fn run_collision<T: Cell, const DIM: usize, const FULL: bool>(
 /// Runs a collision test using a space/time tradeoff on the top bits.
 ///
 /// The cell index is partitioned into 2ᵇ contiguous intervals by its top *b*
-/// bits, and pass *k* keeps the points in the *k*-th interval. Since equal
+/// bits, and pass *k* keeps the points in the *k*-th interval. Because equal
 /// points fall in the same interval, the sum of the numbers of collisions of
 /// the passes is the number of collisions of all points, but only about
 /// `points` / 2ᵇ points are in memory at the same time. Decimation (if
 /// `DECIMATE`) acts independently on the lowest *d* bits of each element.
 ///
-/// A *p*-value is printed after each pass, so the test can be monitored while
-/// it runs.
+/// A *p*-value is printed after each pass, making it possible to monitor the
+/// test while it runs.
 ///
 /// This function runs a single repetition, and it is called by [`run_test`].
-/// The parallel counterpart is [`run_test_parallel`], which returns the same
-/// result.
+/// The parallel counterpart, [`run_test_parallel`], returns the same result.
 ///
 /// Returns the number of collisions and the number of points actually kept
 /// (`points` without decimation).
@@ -170,8 +169,8 @@ pub fn run_collision_tradeoff<T: Cell, const DIM: usize, const DECIMATE: bool>(
 /// Runs a collision test with decimation, keeping only the tuples whose
 /// elements have their lowest *d* bits equal to zero.
 ///
-/// A fixed number `points` · 2ᵗᵈ of samples is scanned, so the number of points
-/// kept is random, with mean `points`.
+/// Note that a fixed number `points` · 2ᵗᵈ of samples is scanned, and the
+/// number of points kept is random, with mean `points`.
 ///
 /// Decimation multiplies the expected number of collisions by 2ᵗᵈ, because the
 /// number of cells is divided by the same amount. This can lead to stronger
@@ -180,21 +179,20 @@ pub fn run_collision_tradeoff<T: Cell, const DIM: usize, const DECIMATE: bool>(
 ///
 /// If `checkpoints` is true, the scan is split into ⌊√2ᵗᵈ⌋ stages of the same
 /// length, and a cumulative *p*-value is printed after each stage. The output
-/// is thus directly comparable with that of [`run_collision_tradeoff`] with the
+/// is directly comparable with that of [`run_collision_tradeoff`] with the
 /// statistically equivalent choice *b* = *t* · *d* / 2.
 ///
 /// This function runs a single repetition, and it is called by [`run_test`].
-/// The parallel counterpart is [`run_test_parallel`], which returns the same
-/// result, also with checkpoints.
+/// The parallel counterpart, [`run_test_parallel`], returns the same result,
+/// also with checkpoints.
 ///
 /// Returns the number of collisions and the number of points actually kept.
 ///
 /// # Implementation Notes
 ///
-/// With checkpoints, the points of each stage are sorted in an auxiliary buffer
-/// and merged right to left into the sorted prefix of `buf`, so the cost of
-/// each checkpoint is linear, rather than log-linear, in the number of points
-/// accumulated so far.
+/// With checkpoints, the points of each stage are sorted and stored after those
+/// of the previous stages, and collisions are counted incrementally (see
+/// `count_new_distinct`). In this way, runs are never merged.
 ///
 /// [Melissa O'Neill]: https://www.pcg-random.org/posts/birthday-test.html
 /// [`run_test`]: crate::common::run_test
@@ -209,7 +207,7 @@ pub fn run_collision_decimate<T: Cell, const DIM: usize, const FULL: bool>(
 ) -> (usize, usize) {
     let t = params.t;
     let d = params.d;
-    // The number of points kept is random, so buf has some headroom (see
+    // The number of points kept is random, and buf has some headroom (see
     // buffer_size).
     let scan_len = scan_samples(points, t, d);
 
@@ -238,9 +236,9 @@ pub fn run_collision_decimate<T: Cell, const DIM: usize, const FULL: bool>(
     // √2ᵗᵈ is computed in floating point because t · d might exceed 63.
     let num_checkpoints = (2.0f64.powf((t * d) as f64 / 2.0) as usize).clamp(1, scan_len);
 
-    // The points of each stage are stored, sorted, after those of the previous
-    // stages, and collisions are counted incrementally (see
-    // count_new_distinct), so the runs are never merged.
+    // We store the points of each stage, sorted, after those of the previous
+    // stages, and we count collisions incrementally (see count_new_distinct).
+    // In this way, runs are never merged.
     let mut runs: Vec<std::ops::Range<usize>> = Vec::with_capacity(num_checkpoints);
     let mut len = 0usize; // cumulative kept points in `buf`
     let mut scanned = 0usize; // cumulative samples scanned
@@ -288,17 +286,17 @@ pub fn run_collision_decimate<T: Cell, const DIM: usize, const FULL: bool>(
 /// each thread writes the points of its range into a disjoint region of a
 /// shared buffer. Threads reach the start of their range by jump-ahead
 /// ([`try_skip`]) or, for generators that cannot jump, by a sequential
-/// pre-scan; repetitions continue the same orbit. The result is thus the same
-/// as that of [`run_test`]. Without tradeoff there is a single pass; with
-/// tradeoff there are 2ᵇ passes, as in [`run_collision_tradeoff`].
+/// pre-scan; repetitions continue the same orbit. The result is the same as
+/// that of [`run_test`]. Without tradeoff there is a single pass; with tradeoff
+/// there are 2ᵇ passes, as in [`run_collision_tradeoff`].
 ///
 /// After each pass, the regions are compacted, and the whole buffer is sorted
-/// and scanned to count collisions, so no merge is necessary. Only one pass is
-/// in memory at any time, as in the sequential case.
+/// and scanned to count collisions, without any merge. Only one pass is in
+/// memory at any time, as in the sequential case.
 ///
 /// Differently from the sequential runners called by [`run_test`], this
 /// function runs all repetitions, prints the header, and selects modes at run
-/// time rather than using const generics.
+/// time, without const generics.
 ///
 /// Returns the total number of collisions and the sum of the null
 /// distributions of the repetitions, each conditioned on the number of points
@@ -351,9 +349,9 @@ pub fn run_test_parallel<T: Cell>(
     let buf_len = |i: usize| buffer_size(chunk(i), partition_bits);
     let total_buf: usize = (0..num_cpus).map(buf_len).sum();
     let split_desc = partition.split_desc();
-    // The buffer holds one bin of the scan, as in run_test, but the headroom is
-    // larger because each thread region has its own, and smaller bins need
-    // proportionally more headroom.
+    // The buffer holds one bin of the scan, as in run_test. Note that the
+    // headroom is larger, because each thread region has its own, and smaller
+    // bins need proportionally more headroom.
     let headroom_suffix = headroom_desc(
         total_buf,
         (scan_total as f64) / 2.0f64.powi(partition_bits as i32),
@@ -369,8 +367,8 @@ pub fn run_test_parallel<T: Cell>(
         points,
         size_of::<T>() * 8,
         points >> tradeoff_b,
-        // In floating point, as the size in bytes might overflow a usize (in
-        // which case alloc_mmap will fail later).
+        // We compute in floating point because the size in bytes might overflow
+        // a usize (in which case alloc_mmap will fail later).
         total_buf as f64 * size_of::<T>() as f64 / 2.0f64.powi(30),
         headroom_suffix,
         mode_suffix
@@ -404,11 +402,11 @@ pub fn run_test_parallel<T: Cell>(
     // Cells covered by a pass, for the null distributions of passes.
     let cells_per_pass = cells_f64 / num_passes as f64;
 
-    // Checkpoints require decimation and exclude tradeoff, so there is a single
-    // pass. The samples of each stage are split among threads, and the sorted
-    // points of each stage are stored after those of the previous stages;
-    // collisions are counted incrementally (see count_new_distinct), so the
-    // runs are never merged.
+    // Checkpoints require decimation and exclude tradeoff: there is a single
+    // pass. We split the samples of each stage among threads, and we store the
+    // sorted points of each stage after those of the previous stages;
+    // collisions are counted incrementally (see count_new_distinct), and runs
+    // are never merged.
     if args.checkpoints {
         let effective_cells_f64 = cells.to_f64().unwrap();
         // ⌊√2ᵗᵈ⌋ stages, computed as in run_collision_decimate.
@@ -422,7 +420,7 @@ pub fn run_test_parallel<T: Cell>(
         let stage_buf_len = thread_cap * num_cpus;
         for rep in 1..=args.reps {
             // The regions of a stage start after the points of the previous
-            // stages, so the accumulator needs room for a whole stage beyond
+            // stages, hence the accumulator needs room for a whole stage beyond
             // its own headroom (the same memory as a separate stage buffer).
             let mut acc = alloc_mmap::<T>(acc_cap + stage_buf_len);
             let mut acc_len = 0usize;
@@ -434,7 +432,7 @@ pub fn run_test_parallel<T: Cell>(
                 eprint!("Checkpoint {}/{}: gen...", k, num_checkpoints);
                 let target_scanned = scan_total * k / num_checkpoints;
                 let stage = target_scanned - scanned;
-                // There cannot be more threads than samples, as boundaries
+                // There cannot be more threads than samples because boundaries
                 // must be smaller than the stage length.
                 let stage_cpus = num_cpus.min(stage).max(1);
                 let sbase = stage / stage_cpus;
@@ -491,7 +489,7 @@ pub fn run_test_parallel<T: Cell>(
                 );
             }
             tot += c as u128;
-            // Condition the null distribution on the points actually kept.
+            // We condition the null distribution on the points actually kept.
             let null_rep = test_null(acc_len, effective_cells_f64, false);
             null_sum += null_rep;
             let rep_p = format_p_value(p_value(c as f64, null_rep), args.pretty_p);
@@ -543,11 +541,11 @@ pub fn run_test_parallel<T: Cell>(
             );
             eprint!("[{:.3}s] ", psw.lap());
 
-            // Phases 2 and 3: partition the whole unit into buckets by the top
-            // bits below those fixed by the pass, then sort and count each
-            // bucket (see count_collisions). Equal points share their bucket,
-            // so collisions between points generated by different threads are
-            // counted, too.
+            // Phases 2 and 3: we partition the whole unit into buckets by the
+            // top bits below those fixed by the pass, and then we sort and
+            // count each bucket (see count_collisions). Note that equal points
+            // share their bucket, and collisions between points generated by
+            // different threads are counted, too.
             let c = count_collisions(
                 &mut buf[..pass_points],
                 0,
@@ -574,13 +572,13 @@ pub fn run_test_parallel<T: Cell>(
         }
 
         tot += rep_coll as u128;
-        // Condition the null distribution on the points actually kept.
+        // We condition the null distribution on the points actually kept.
         let null_rep = test_null(total_points, cells_f64, false);
         null_sum += null_rep;
         if args.pass.is_some() {
-            // With --pass, total_points is the number of points of one pass, so
-            // a p-value would be meaningless: main prints the count and the
-            // share of the null distribution.
+            // With --pass, total_points is the number of points of one pass,
+            // and a p-value would be meaningless: main will print the count and
+            // the share of the null distribution.
             if args.reps > 1 {
                 eprintln!("{rep_coll}\tcombined: {tot}");
             } else {

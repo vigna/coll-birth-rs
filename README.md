@@ -28,11 +28,11 @@ The techniques implemented by this crate are described in detail in
 “[Large-scale collision and birthday-spacings tests for pseudorandom
 number generators by space/time tradeoffs]”, by Sebastiano Vigna.
 
-The PRNG under test is selected at build time by a Cargo feature, so the
+Since the PRNG under test is selected at build time by a Cargo feature, the
 documentation on [docs.rs] covers just one generator (`incr`). To read the
-documentation of another generator, generate it locally with the corresponding
-feature; as many generators are defined in private modules, you must also ask
-for private items:
+documentation of another generator, you can generate it locally with the
+corresponding feature; note that you must also ask for private items, as many
+generators are defined in private modules:
 
 ```text
 cargo doc --no-deps --document-private-items -F ranlux_1 --open
@@ -47,15 +47,16 @@ The main novelty of this crate is the implementation of [_space-time tradeoffs_]
 for the computation of the tests, borrowing standard techniques in database
 and stream counting.
 
-If _b_ ≤ _t_ · (_u_ − _d_) tradeoff bits are specified, the combined cell index is
-partitioned into 2*ᵇ* contiguous value intervals by its top _b_ bits, and each
-interval is processed in a pass, iterating multiple times over the PRNG output.
-Both tests use the same top-bit partition: for collisions, equal points share
-their top bits and so land in the same pass; for birthday spacings, a contiguous
-interval yields the correct distances within a pass (with a fix at each interval
-border), and the spacing collisions are then counted by a second level of
-tradeoff, this time based on the _lower_ _b_ bits of the spacings (balanced,
-since spacings cluster near zero); thus, the birthday-spacings test runs
+If _b_ ≤ _t_ · (_u_ − _d_) tradeoff bits are specified, the combined cell index
+is partitioned into 2*ᵇ* contiguous value intervals by its top _b_ bits, and
+each interval is processed in a pass, iterating multiple times over the PRNG
+output. Both tests use the same top-bit partition. In the case of collisions,
+equal points share their top bits, and they land in the same pass. In the case
+of birthday spacings, a contiguous interval yields the correct distances within
+a pass (with a fix at each interval border); the collisions between spacings are
+then counted by a second level of tradeoff, this time based on the _lower_ _b_
+bits of the spacings: the lower bits are balanced, while the top bits are not,
+as spacings cluster near zero. As a result, the birthday-spacings test runs
 (2*ᵇ*)² passes.
 
 For simplicity of interaction with the tool, the main parameter to the tests is
@@ -68,34 +69,36 @@ makes the number of _kept_ tuples random) turns the point count into a mean:
 
 - the number of points is _m_ · 2*ᵇ*;
 
-- the number of samples scanned from the orbit of the generator is _m_ ·
-  2*ᵇ* · 2*ᵗᵈ* (each _t_-tuple costs _t_ calls, all of which are drawn whether or
-  not the tuple is kept, so this stays exact under decimation);
+- the number of samples scanned from the orbit of the generator is _m_ · 2*ᵇ* ·
+  2*ᵗᵈ* (each _t_-tuple costs _t_ calls, and all of them are drawn whether or
+  not the tuple is kept: this number is exact also under decimation);
 
 - the number of calls to the generator for the collision test is _t_ ·
   _m_ · (2*ᵇ*)² · 2*ᵗᵈ*; the birthday-spacings test adds a further factor of 2*ᵇ*
   for its second level.
 
-The memory actually _allocated_ is a distinct quantity: in tradeoff or
-decimation mode it exceeds _m_ by a few percent (to account for the small
-balls-into-bins variations), reported in the run header as a percentage after
-the memory figure, while in plain mode it is exactly _m_.
+Note that the memory actually _allocated_ is a different quantity. In tradeoff
+or decimation mode it exceeds _m_ by a few percent (to account for the small
+balls-into-bins variations), and the excess is reported in the run header as a
+percentage after the memory figure; in plain mode it is exactly _m_. Moreover,
+when the birthday-spacings test uses a tradeoff or `-P` it keeps the points of
+an interval and the spacings of a class in two separate buffers, and thus it
+allocates about 2 _m_ locations.
 
 The driver generates points from the selected PRNG, then sorts the resulting
 cell indices and either counts collisions or measures the distribution of
-birthday spacings. _p_-values are computed via [`cdflib`] using the exact mean
-and variance of the count, with a Poisson approximation when the variance is at
+birthday spacings. We compute _p_-values using [`cdflib`] and the exact mean and
+variance of the count: we use a Poisson approximation when the variance is at
 least 99% of the mean (always for birthday spacings), a binomial approximation
 with the same mean and variance when it is at least 54% of the mean, and a
 normal approximation otherwise. With 10⁴ points, the minimum, all tails out to
-six standard deviations are within 25% of those of the exact distribution.
-[TestU01], instead, uses the Poisson approximation up to density (points over
-cells) 1.0001, but at density 1 the Poisson variance is almost four times the
-true one. The null distribution is computed using the number of points
-actually kept (relevant under decimation, where the kept count is random). By
-default, the density of a collision test is ≈ 1.256431, the value that
-maximizes the variance of the number of collisions, and it can be at most
-1.26.
+six standard deviations are within 25% of those of the exact distribution. Note
+that [TestU01] uses the Poisson approximation up to density (points over cells)
+1.0001, but at density 1 the Poisson variance is almost four times the true one.
+The null distribution is computed using the number of points actually kept (this
+is relevant under decimation, as the number of kept points is random). By
+default, the density of a collision test is about 1.256431, the value that
+maximizes the variance of the number of collisions, and it can be at most 1.26.
 
 If multiple cores are available, an option can make the generation of the output
 happen in parallel: the part of the orbit that needs to be generated is split
@@ -107,13 +110,13 @@ orbit to find the initial state of each segment breaks even, and with more
 processors it becomes competitive.
 
 Sorting and counting always run in parallel, and with `-P` so does generation.
-All parallel phases use the [Rayon] global thread pool, so you can customize the
+All parallel phases use the [Rayon] global thread pool: you can customize the
 number of threads for every phase with the environment variable
 [`RAYON_NUM_THREADS`] (it defaults to the number of available cores). The run
 header states how the points were generated, that is "sequentially", or "using k
 parallel generators" followed by how each segment start was reached
-(`jump-ahead` or `pre-scan`), so that the effect of [`RAYON_NUM_THREADS`] on
-`-P` is visible in the output.
+(`jump-ahead` or `pre-scan`). In this way, the effect of [`RAYON_NUM_THREADS`]
+on `-P` is visible in the output.
 
 # Decimation
 
@@ -245,10 +248,10 @@ change which outputs are tested.
 ## Generator features
 
 In the following table, “bits” is the number of output bits: generators with
-fewer than 64 bits return their output in the upper bits, so *u* + *s* should
+fewer than 64 bits return their output in the upper bits, and *u* + *s* should
 not exceed that number, as the remaining bits are zero (for RANLUX, this is
 enforced). The last column specifies how the parallel generators of `-P` reach
-their starting points: generators that can jump ahead do it at no cost, whereas
+their starting points: generators that can jump ahead do it at no cost, while
 the others need a sequential pre-scan of the output.
 
 | Feature                                                    | Generator                                                                           | Bits | `-P`       |
@@ -271,14 +274,14 @@ the others need a sequential pre-scan of the output.
 
 The names of the features of congruential and multiply-with-carry generators
 have the form `lcg_S_W_A` and `mwc_S_W_A`, where `S` is the number of bits of
-state, `W` is the number of bits of output, and `A` is the multiplier; the output of a
-congruential generator is its whole state, whereas that of a multiply-with-carry
-generator is the most recent digit of its state. The multipliers
-`0xff6da236274e252e`, `0xff4e24dd418f5433`, `0xff32e7e2bdcb0a33`, and
-`0xffcccc66` are those suggested in “[Scrambled Multiply-with-Carry
-Pseudorandom Number Generators]”; `0xff96d28c3f3329da` has a particularly bad figure of merit
-*f*₃ (≈ 9.17 · 10⁻⁹), and `0xa5b9ee81534fa94d` a particularly good figure of
-merit *f*₂ (see the [example below]).
+state, `W` is the number of bits of output, and `A` is the multiplier; the
+output of a congruential generator is its whole state, whereas that of a
+multiply-with-carry generator is the most recent digit of its state. The
+multipliers `0xff6da236274e252e`, `0xff4e24dd418f5433`, `0xff32e7e2bdcb0a33`,
+and `0xffcccc66` are those suggested in “[Scrambled Multiply-with-Carry
+Pseudorandom Number Generators]”; `0xff96d28c3f3329da` has a particularly bad
+figure of merit *f*₃ (about 9.17 · 10⁻⁹), and `0xa5b9ee81534fa94d` a
+particularly good figure of merit *f*₂ (see the [example below]).
 
 ## Modifier features
 
@@ -297,8 +300,8 @@ The name printed in the `Generator:` line reflects the modifiers in use.
 - `LACUNARY` can be combined with any `mwc_*` feature (and with `MWCX`) to test
   the lacunary triples (*x*ₙ, *x*ₙ₊₁, *x*ₙ₊ₖ₊₁) of a generator with lag *k*:
   from each block of *k* + 2 consecutive outputs, the generator returns those of
-  index 0, 1, and *k* + 1, so a three-dimensional test (the only one accepted)
-  builds each point from a lacunary triple:
+  index 0, 1, and *k* + 1. A three-dimensional test (the only one accepted) will
+  then build each point from a lacunary triple:
 
   ```text
   cargo run -r -F mwc_192_64_0xff4e24dd418f5433,LACUNARY -- 36 3 -B -P
@@ -340,23 +343,23 @@ Test completed in 249.69 seconds
 
 # Example: an affine congruential generator that is _too good_
 
-Multipliers for affine congruential generators—ACGs, commonly known as linear
-congruential generators (LCGs), even if their map is _affine_, not _linear_—are
-judged on the basis of the _spectral test_, which computes the distance between
-hyperplanes spanned by vectors of consecutive outputs. It is a staple of the
-literature on the topic since the 60's that you should strive for the smallest
-possible distance, to which one associates a large _figure of merit_. A large
-body of research has studied spectral scores, and studied how to obtain
+Multipliers for affine congruential generators (ACGs, commonly known as linear
+congruential generators, or LCGs, even if their map is _affine_, not _linear_)
+are judged on the basis of the _spectral test_, which computes the distance
+between hyperplanes spanned by vectors of consecutive outputs. It is a staple of
+the literature on the topic since the 60's that you should strive for the
+smallest possible distance, to which one associates a large _figure of merit_. A
+large body of research has studied spectral scores, and studied how to obtain
 multipliers with large figures of merit.
 
 Much less known is that figures of merit have little to do with the randomness
-of the output of the generator—they describe its _uniformity_. If a multiplier
+of the output of the generator: they describe its _uniformity_. If a multiplier
 is mediocre, outputs cluster, and the generator fails a collision test because
 too many outputs end up in the same cell.
 
 However, if you can run a large-scale collision test, a good multiplier will
-fail, too: its outputs are spread _more evenly_ than random outputs would be, so
-there are too few collisions:
+fail, too. Its outputs are spread _more evenly_ than random outputs would be,
+and there are too few collisions:
 
 ```text
 cargo run -r -F lcg_64_64_0xa5b9ee81534fa94d -- 32 2 8000000000 -b 3 -p -P
@@ -376,14 +379,15 @@ Test completed in 258.05 seconds
 
 The multiplier, for 64-bit ACGs with 64 bits of state, has been found during the
 large-scale search that [Guy Steele and I conducted to improve spectral
-coefficients]. Its *f*₂ figure of merit is a whopping 0.977689—almost perfect.
-Nonetheless, the generator fails catastrophically to reproduce the right number
-of collisions for pairs of consecutive outputs: 16 instead of 111. Note that without
-space-time tradeoffs the test would require half a terabyte of RAM.
+coefficients]. Its *f*₂ figure of merit is a whopping 0.977689, which is almost
+perfect. Nonetheless, the generator fails catastrophically to reproduce the
+right number of collisions for pairs of consecutive outputs: 16 instead of 111.
+Note that without space-time tradeoffs the test would require almost 480 GiB of
+RAM.
 
 This observation is not new: L'Ecuyer, Simard, and Wegenkittl [report similar
 considerations], but their generators have a period of at most about 2⁴⁰ (and
-their published collision tests stop at 2³⁰), whereas we can test a realistic
+their published collision tests stop at 2³⁰), while we can test a realistic
 generator.
 
 # Example: multiply-with-carry generators
@@ -397,29 +401,31 @@ sometimes called a _multiplicative_ generator because of the confusion between
 linear and affine generators discussed above). Spectral analysis shows that such
 generators have inherently bad figures of merit *f*₃, but obtaining concrete
 failures in statistical test is not easy due to the large state space. However,
-we can find bias using birthday spacings in a 64-bit MWC with 128 bits of state:
+we can find bias using birthday spacings in a 64-bit MWC with 128 bits of state
+(the multiplier is the one suggested in “[Scrambled Multiply-with-Carry
+Pseudorandom Number Generators]”):
 
 ```text
-cargo run -r -F mwc_128_64_0xffebb71d94fcdaf9 -- 36 3 2000000000 -B -P -b 6
-Generator: MWC128 (0xffebb71d94fcdaf9)
+cargo run -r -F mwc_128_64_0xff6da236274e252e -- 36 3 2000000000 -B -P -b 6
+Generator: MWC128 (0xff6da236274e252e)
 Transparent huge pages: always [madvise] never
 Seed: 0x0000000000000000
 Running a 3-dimensional birthday-spacings test using 20 parallel generators (jump-ahead) on the upper 36 bits of the full 64-bit output (128000000000 points, 128-bit cells, 2000000000 memory locations, 59.853 GiB RAM (+0.42%), tradeoff on 6 top bits over 64 value intervals x 64 spacing classes)
 u: 36 t: 3 cells: 324518553658426726783156020576256 expected collisions: 1.6155871338926322
 Rep 1/1: 64 value intervals x 64 spacing classes
-  Class 1/64, interval 1/64: gen...[16.565s] sort...[10.312s] filter...[1.073s], 2000034155 points
-  Class 1/64, interval 2/64: gen...[16.320s] sort...[10.809s] filter...[1.071s], 1999968926 points
+  Class 1/64, interval 1/64: gen...[16.426s] sort...[10.267s] filter...[1.074s], 2000070512 points
+  Class 1/64, interval 2/64: gen...[16.791s] sort...[10.852s] filter...[1.075s], 2000003810 points
 [...]
-  Class 64/64, interval 64/64: gen...[16.298s] sort...[12.881s] filter...[1.090s], 2000023578 points
-  Class 64/64, spacings: sort...[12.088s] count...[0.525s]
-  Class 64/64 done: [1939.839s], 2000055256 spacings, 2 collisions, p=0.00031330676200791153; combined: 65 collisions, p=8.595346190145383e-79
-[124069.179s] 65	p=8.595346190145383e-79
-Test completed in 124070.96 seconds
-65	p=8.595346190145383e-79
+  Class 64/64, interval 64/64: gen...[16.354s] sort...[12.955s] filter...[1.073s], 2000060152 points
+  Class 64/64, spacings: sort...[12.039s] count...[0.527s]
+  Class 64/64 done: [1942.520s], 2000020305 spacings, 0 collisions, p=0.5; combined: 81 collisions, p=2.621487773551253e-105
+[124220.704s] 81	p=2.621487773551253e-105
+Test completed in 124222.77 seconds
+81	p=2.621487773551253e-105
 ```
 
 Our test can detect the bias on a standard workstation. In this case, running
-the test in a naïve way would require at least a terabyte of RAM.
+the test in a naïve way would require about 1.9 TiB of RAM.
 
 # Example: RANLUX
 
@@ -427,15 +433,15 @@ the test in a naïve way would require at least a terabyte of RAM.
 *x*ₙ = (*x*ₙ₋₁₀ − *x*ₙ₋₂₄ − *c*ₙ₋₁) mod 2²⁴, where the borrow *c*ₙ is 1 if
 *x*ₙ₋₁₀ − *x*ₙ₋₂₄ − *c*ₙ₋₁ < 0, and 0 otherwise, with a decimation: from each
 block of *p* outputs, only the first 24 are kept, where *p* is determined by the
-_luxury level_. It is, again,
-a linear congruential generator in disguise, with multiplier 2⁻²⁴ and modulus
-2⁵⁷⁶ − 2²⁴⁰ + 1, so linear relations with small coefficients among its outputs
-exist at every level: decimation does not remove them, but it hides those
-involving discarded outputs. The ones that are left are longer and have larger
-coefficients, but they can still be found by lattice reduction, and the search
-is helped by the fact that *z*²⁴ − *z*¹⁴ + 1 is a polynomial in *z*², so
-relations among outputs of the same parity have small coefficients. Relations
-with the following weights and largest coefficients exist among kept outputs:
+_luxury level_. It is, again, a linear congruential generator in disguise, with
+multiplier 2⁻²⁴ and modulus 2⁵⁷⁶ − 2²⁴⁰ + 1. Thus, linear relations with small
+coefficients among its outputs exist at every level: decimation does not remove
+them, but it hides those involving discarded outputs. The ones that are left are
+longer and have larger coefficients, but they can still be found by lattice
+reduction, and the search is helped by the fact that *z*²⁴ − *z*¹⁴ + 1 is a
+polynomial in *z*², which implies that there are relations with small
+coefficients among outputs of the same parity. Relations with the following
+weights and largest coefficients exist among kept outputs:
 
 | Level |   *p* | Weight | Largest coefficient |
 |------:|------:|-------:|--------------------:|
@@ -448,11 +454,11 @@ with the following weights and largest coefficients exist among kept outputs:
 The points built from the outputs of such a relation lie on a family of parallel
 hyperplanes, but a test can see them only if *u* is large with respect to the
 logarithm of the norm of the coefficients. The `LACUNARY` feature returns such
-points, so the corresponding tests are _targeted_: they know where to look, and
-where blocks start. The _direct_ tests, instead, use the generator as it is,
-without `LACUNARY`, on consecutive outputs: with *t* = 48 a tuple covers two
-blocks of kept outputs, so it sees all relations between the blocks at once (at
-level 0 nothing is discarded, and *t* = 25 is enough). These are the results
+points: the corresponding tests are _targeted_, that is, they know where to
+look, and where blocks start. The _direct_ tests, instead, use the generator as
+it is, without `LACUNARY`, on consecutive outputs. With *t* = 48 a tuple covers
+two blocks of kept outputs, and it sees all relations between the blocks at once
+(at level 0 nothing is discarded, and *t* = 25 is enough). These are the results
 with seed zero, one failure for each level and kind of tuples:
 
 | Level | Tuples   | Test       | *u* | *t* | Points | Expected | Observed | *p*-value |
@@ -485,14 +491,13 @@ Test completed in 0.15 seconds
 Thus, luxury levels 0 and 1 fail direct tests, and luxury levels 2 and 3 fail
 targeted tests. We estimate that a direct failure at level 2 would require a
 birthday-spacings test with *u* = 2 and *t* = 48 on about 2⁴² points, that is,
-about 120 TB of RAM, or about ten years on a 192-core machine with 752 GiB of
+about 110 TiB of RAM, or about ten years on a 192-core machine with 752 GiB of
 RAM using a space-time tradeoff. The test at luxury level 3, the default, needs
 a space-time tradeoff, too (`cargo run -r -F ranlux_3,LACUNARY -- 6 16
 17179869184 -B -b 4 -P`), and took 2.4 days on a 192-core machine with 514 GiB
 of RAM; direct tests cannot see the relation at level 3, as it spans 46 kept
-outputs.
-Luxury level 4 has not been tested, and its coefficients require more than 128
-bits of cell index.
+outputs. Luxury level 4 has not been tested, and its coefficients require more
+than 128 bits of cell index.
 
 # Acknowledgments
 

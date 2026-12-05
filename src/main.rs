@@ -19,12 +19,13 @@ use coll_birth::stats::{NullKind, format_p_value, p_value};
 
 /// Picks the smallest cell integer type that can hold every stored value.
 ///
-/// Cell indices are below `cells`; birthday spacings additionally store the
+/// Cell indices are below `cells`. Birthday spacings store additionally the
 /// wrap-around `cells - max + min`, which is evaluated through the
-/// representable `cells - 1` and fits the same width (the degenerate
-/// `min == max` case, where it would equal `cells`, is dropped without
-/// affecting the collision count—see `compute_spacings`). Both tests therefore
-/// use [`u32`] when `cells` ≤ 2³², [`u64`] when ≤ 2⁶⁴, and [`u128`] otherwise.
+/// representable `cells - 1` and fits the same width. Note that in the
+/// degenerate case `min == max`, in which it would be equal to `cells`, it is
+/// dropped without affecting the collision count (see `compute_spacings`). As a
+/// result, both tests use [`u32`] when `cells` ≤ 2³², [`u64`] when ≤ 2⁶⁴, and
+/// [`u128`] otherwise.
 fn dispatch<F32, F64, F128, R>(cells: &BigUint, f32: F32, f64: F64, f128: F128) -> R
 where
     F32: FnOnce() -> R,
@@ -46,9 +47,9 @@ fn main() {
 
     eprintln!("Generator: {}", Prng::NAME);
 
-    // Report the kernel's transparent-huge-page policy once: if it reads "[never]",
-    // MADV_HUGEPAGE is ignored system-wide and the large buffers stay base-paged
-    // regardless of what alloc_mmap requests (a separate, system-level cause).
+    // We report the transparent-huge-page policy of the kernel once. Note that
+    // if it reads "[never]", MADV_HUGEPAGE is ignored system-wide, and the
+    // large buffers will stay base-paged whatever alloc_mmap requests.
     #[cfg(target_os = "linux")]
     if let Ok(thp) = std::fs::read_to_string("/sys/kernel/mm/transparent_hugepage/enabled") {
         eprintln!("Transparent huge pages: {}", thp.trim());

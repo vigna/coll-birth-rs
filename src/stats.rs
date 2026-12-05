@@ -107,10 +107,10 @@ impl Null {
     /// tail by a factor of up to 50.
     ///
     /// The binomial approximation is within 0.5% of the exact distribution up
-    /// to density 0.05. As the ratio decreases it deteriorates, whereas the
-    /// normal approximation improves: they have the same error at ratio 0.54,
-    /// independently of the number of points. There, for 10⁴ points, tails at
-    /// six standard deviations are within 25% of the exact ones.
+    /// to density 0.05. As the ratio decreases it deteriorates, while the
+    /// normal approximation improves, and they have the same error at ratio
+    /// 0.54, independently of the number of points. There, for 10⁴ points,
+    /// tails at six standard deviations are within 25% of the exact ones.
     ///
     /// [TestU01]: https://doi.org/10.1145/1268776.1268777
     pub fn kind(&self) -> NullKind {
@@ -170,24 +170,25 @@ pub struct PoissonTails {
     pub p_right: f64,
 }
 
-/// Computes the Poisson lower and upper tail probabilities at `coll` given mean `lambda`.
+/// Returns the lower and upper Poisson tail probabilities at `coll` for mean
+/// `lambda`.
 ///
 /// Returns [`None`] when `lambda` is not a valid Poisson rate or `coll` is not
-/// a non-negative integer representable as [`u64`].
+/// a nonnegative integer representable as [`u64`].
 ///
 /// # Implementation Notes
 ///
-/// [`DiscreteCdf::ccdf`] returns `Pr[X > s]`; computing `Pr[X >= coll]`
-/// therefore evaluates the complementary CDF at `coll - 1`. The `coll == 0`
-/// case is special-cased to avoid underflowing the [`u64`] argument.
+/// [`DiscreteCdf::ccdf`] returns `Pr[X > s]`: to compute `Pr[X >= coll]` we
+/// evaluate the complementary CDF at `coll - 1`. The case `coll == 0` is
+/// treated separately to avoid underflowing the [`u64`] argument.
 pub fn poisson_tails(coll: f64, lambda: f64) -> Option<PoissonTails> {
     if !coll.is_finite() || coll < 0.0 || coll.fract() != 0.0 {
         return None;
     }
     let coll_u = coll as u64;
 
-    // `Poisson::new` panics on an invalid rate (negative or non-finite); the
-    // fallible constructor lets us honour the documented `None` contract instead.
+    // `Poisson::new` panics on an invalid rate (negative or non-finite): we use
+    // the fallible constructor, and we return `None`, as documented.
     let poi = Poisson::try_new(lambda).ok()?;
     let p_left = poi.cdf(coll_u);
     let p_right = if coll_u == 0 {
@@ -199,21 +200,24 @@ pub fn poisson_tails(coll: f64, lambda: f64) -> Option<PoissonTails> {
     Some(PoissonTails { p_left, p_right })
 }
 
-/// Expected number of collisions when throwing `points` balls into `cells` bins.
+/// Returns the expected number of collisions when throwing `points` balls into
+/// `cells` bins.
 ///
-/// For sparse regimes (`points / cells <= 0.1`) the routine evaluates a truncated Maclaurin
-/// expansion converging in at most 64 terms; otherwise it falls back to the closed form
-/// `points - cells + cells * (1 - 1/cells)^points`, with `(1 - 1/cells)^points` evaluated as
-/// `exp(points * log(1 - 1/cells))` and `log(1 - 1/cells)` itself expanded as a Maclaurin
-/// series for accuracy when `cells` is large.
+/// In the sparse case (`points / cells <= 0.1`) we evaluate a truncated
+/// Maclaurin expansion that converges in at most 64 terms; otherwise, we use
+/// the closed form `points - cells + cells * (1 - 1/cells)^points`, where `(1 -
+/// 1/cells)^points` is evaluated as `exp(points * log(1 - 1/cells))`, and
+/// `log(1 - 1/cells)` is expanded in turn as a Maclaurin series for accuracy
+/// when `cells` is large.
 pub fn expected_collisions(points: f64, cells: f64) -> f64 {
-    // Fewer than two points cannot collide; returning early also avoids a 0/0 NaN
-    // in the sparse series below (a tradeoff/decimation pass may keep 0 or 1 point).
+    // Fewer than two points cannot collide. Note that returning early also
+    // avoids a 0/0 NaN in the sparse series below (a tradeoff or decimation
+    // pass might keep zero or one point).
     if points <= 1.0 {
         return 0.0;
     }
     if points / cells <= 0.1 {
-        // Sparse regime: lambda = sum_{i>=2} (-1)^i * C(points, i) * cells^(1-i).
+        // Sparse case: lambda = sum_{i>=2} (-1)^i * C(points, i) * cells^(1-i).
         let mut u = points - 1.0;
         let mut v = 2.0;
         let mut t = (points * u) / (2.0 * cells);
@@ -230,9 +234,10 @@ pub fn expected_collisions(points: f64, cells: f64) -> f64 {
         debug_assert!((t / lambda).abs() <= f64::EPSILON);
         lambda
     } else {
-        // Dense regime: lambda = points - cells + cells * (1 - 1/cells)^points, with the
-        // power evaluated as exp(-points · neg_log) where neg_log = -log(1 - 1/cells) is
-        // computed by its Maclaurin series for numerical stability when cells is large.
+        // Dense case: lambda = points - cells + cells * (1 - 1/cells)^points,
+        // where the power is evaluated as exp(-points · neg_log), and neg_log =
+        // -log(1 - 1/cells) is computed by its Maclaurin series for numerical
+        // stability when cells is large.
         let mut t = 1.0 / cells;
         let mut neg_log = t;
         for i in 2..10 {
@@ -273,12 +278,11 @@ pub fn collision_variance(points: f64, cells: f64) -> f64 {
 /// the approach to 1.
 ///
 /// A left-tail anomaly (too few collisions) has *p*-value `1 − p_left` with
-/// `p_left = Pr[X ≤ coll]` astronomically small. Storing that as a single
-/// [`f64`] would round it to exactly `1.0` as soon as `p_left` drops below the
-/// machine epsilon (~1.1·10⁻¹⁶), discarding the tail. We therefore keep
-/// `p_left` itself in [`PValue::NearOne`] and defer the lossy `1 − ε`
-/// subtraction to formatting, where it is only performed in the plain
-/// (non-pretty) rendering.
+/// `p_left = Pr[X ≤ coll]` astronomically small. Storing it as a single [`f64`]
+/// would round it to exactly `1.0` as soon as `p_left` drops below the machine
+/// epsilon (about 1.1 · 10⁻¹⁶), discarding the tail. We thus keep `p_left`
+/// itself in [`PValue::NearOne`], and we defer the lossy subtraction `1 − ε` to
+/// formatting, where it is performed only in the plain (non-pretty) rendering.
 ///
 /// [TestU01]: https://doi.org/10.1145/1268776.1268777
 #[derive(Clone, Copy, Debug)]
@@ -362,8 +366,9 @@ pub fn p_value(coll: f64, null: Null) -> PValue {
         // p_right, representable directly.
         PValue::Direct(p_right)
     } else if p_left < 0.5 {
-        // Left-tail anomaly (too few collisions): the p-value is 1 − p_left.
-        // Keep p_left (the small quantity) rather than the cancelled difference.
+        // Left-tail anomaly (too few collisions): the p-value is 1 − p_left. We
+        // keep p_left (the small quantity) instead of the difference, which
+        // would suffer from cancellation.
         PValue::NearOne(p_left)
     } else {
         PValue::Direct(0.5)
@@ -373,10 +378,11 @@ pub fn p_value(coll: f64, null: Null) -> PValue {
 /// The smallest tail probability that [`format_p_value`] prints as such.
 ///
 /// Smaller tails, including those that underflowed to zero, are printed as this
-/// value, which thus means “at most 10⁻³⁰⁷”. Clamping, rather than
-/// special-casing zero, keeps the printed values ordered as the actual ones
+/// value, which means “at most 10⁻³⁰⁷”. Note that clamping, instead of treating
+/// zero as a special case, keeps the printed values ordered as the actual ones
 /// (otherwise a representable 5 · 10⁻³⁰⁸ would print below an underflowed
-/// tail), and folds in the subnormal range, where precision is lost anyway.
+/// tail); moreover, it folds in the subnormal range, where precision is lost
+/// anyway.
 pub const P_FLOOR: f64 = 1e-307;
 
 /// Formats a *p*-value, optionally rendering values close to 1 as `1 − ε` for
@@ -529,7 +535,7 @@ mod tests {
     /// Returns the exact distribution of the number of collisions of `n` balls
     /// thrown into `k` bins as an offset and a vector of probabilities.
     ///
-    /// After *i* balls and *c* collisions, *i* − *c* bins are occupied, so the
+    /// After *i* balls and *c* collisions, *i* − *c* bins are occupied, and the
     /// next ball collides with probability (*i* − *c*)/*k*. Probabilities below
     /// 10⁻⁴⁰ are discarded.
     fn exact_collisions(n: usize, k: f64) -> (usize, Vec<f64>) {
@@ -629,7 +635,8 @@ mod tests {
         }
     }
 
-    // The error decreases with the number of points.
+    // In the binomial and normal regimes, the error decreases with the number
+    // of points.
     #[test]
     fn test_null_tails_improve_with_points() {
         for &alpha in &[0.0076, 0.1, 0.44, 0.48, 1.0] {

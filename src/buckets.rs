@@ -6,16 +6,16 @@
 
 //! Bucketed processing of large unsorted buffers.
 //!
-//! The tests do not need the points of a pass sorted as a whole: collisions
+//! The tests do not need the points of a pass sorted as a whole. Collisions
 //! require only that equal points be adjacent, and spacings require that each
-//! range of values be sorted, plus the extremes of each range. A buffer is thus
-//! partitioned in place into 2ᵏ *buckets* by a *k*-bit digit of the points
-//! (see [`partition`]), and then each bucket is gathered into a small
-//! thread-local buffer, sorted, and processed (see
-//! [`Buckets::for_each_sorted`]). Both phases are fully parallel, whereas
-//! the global data movement of a parallel in-place radix sort of a large buffer
-//! is, in practice, mostly sequential: on 192 cores, counting the collisions
-//! of 1.36 · 10¹⁰ random `u128` takes 7.5 s instead of 15.9 s.
+//! range of values be sorted, plus the extremes of each range. We thus
+//! partition a buffer in place into 2ᵏ *buckets* by a *k*-bit digit of the
+//! points (see [`partition`]), and then we gather each bucket into a small
+//! thread-local buffer, sort it, and process it (see
+//! [`Buckets::for_each_sorted`]). Both phases are fully parallel, while the
+//! global data movement of a parallel in-place radix sort of a large buffer is,
+//! in practice, mostly sequential. For example, on 192 cores counting the
+//! collisions of 1.36 · 10¹⁰ random `u128` takes 7.5 s instead of 15.9 s.
 
 use crate::cell::Cell;
 use crate::common::bin_overflow;
@@ -38,7 +38,7 @@ const MIN_POINTS: usize = 1 << 24;
 /// The number of threads below which buckets are not used.
 ///
 /// Buckets pay off when the multithreaded radix sort cannot keep the cores
-/// busy: on 192 cores they halve the time of the sort, but on 10 cores the sort
+/// busy. On 192 cores they halve the time of the sort, but on 10 cores the sort
 /// is faster (1.3 s instead of 2.2 s for 5 · 10⁸ random `u128`).
 const MIN_THREADS: usize = 64;
 
@@ -132,7 +132,8 @@ fn partition_chunk<T: Cell>(c: &mut [T], shift: usize, k: usize) -> Vec<usize> {
 /// the bits from `shift` (included) to `shift` + *k* (excluded).
 ///
 /// `v` is divided into one chunk per thread, and each chunk is partitioned
-/// independently (see [`partition_chunk`]), so no data moves between chunks.
+/// independently (see [`partition_chunk`]). Note that no data moves between
+/// chunks.
 pub(crate) fn partition<T: Cell>(v: &mut [T], shift: usize, k: usize) -> Buckets {
     let chunk_len = v.len().div_ceil(parallelism()).max(1);
     let starts: Box<[Box<[usize]>]> = v
@@ -165,8 +166,8 @@ impl Buckets {
     /// gather a bucket in a buffer of its own.
     ///
     /// Buckets are unbalanced only if the digits of the points are very far
-    /// from uniform; the buffers of all threads then take at most about 4% of
-    /// the memory of the points.
+    /// from uniform. When they are balanced, the buffers of all threads will
+    /// take at most about 4% of the memory of the points.
     pub(crate) fn balanced(&self, n: usize) -> bool {
         self.max_bucket_len() <= 4 * n.div_ceil(self.num_buckets).max(1 << 12)
     }
@@ -174,8 +175,8 @@ impl Buckets {
     /// Calls `f(g, s)` in parallel for each bucket `g`, where `s` contains the
     /// points of the bucket sorted, and returns the results in bucket order.
     ///
-    /// `s` is a thread-local buffer, which `f` can use as scratch space. `v`
-    /// must be the buffer partitioned by [`partition`].
+    /// `s` is a thread-local buffer that `f` can use as scratch space. `v` must
+    /// be the buffer partitioned by [`partition`].
     pub(crate) fn for_each_sorted<T: Cell, R: Send>(
         &self,
         v: &[T],
@@ -199,15 +200,15 @@ impl Buckets {
 /// Returns the number of collisions (points minus distinct points) of `v`,
 /// whose points are unsorted, possibly permuting `v`.
 ///
-/// Points are bucketed by the top bits of their bits from `shift` (included)
-/// to `shift` + `avail` (excluded), which should be as close to uniform as
-/// possible; if there are too few points or threads, too few bits, or the
-/// buckets are unbalanced, `v` is sorted with [`Cell::sort_mt`] instead.
+/// Points are bucketed by the top bits of their bits from `shift` (included) to
+/// `shift` + `avail` (excluded), which should be as close to uniform as
+/// possible. If there are too few points or threads, too few bits, or the
+/// buckets are unbalanced, `v` will be sorted with [`Cell::sort_mt`] instead.
 ///
 /// If `sw` is not [`None`], the phases are reported on standard error as
 /// `partition...[`*time*`] sort+count...` with buckets and as
 /// `sort...[`*time*`] count...` otherwise, each preceded by the time of the
-/// previous phase measured by `sw`, as in the other progress lines; the time of
+/// previous phase measured by `sw`, as in the other progress lines. The time of
 /// the last phase is left to the caller.
 pub(crate) fn count_collisions<T: Cell>(
     v: &mut [T],
@@ -281,9 +282,10 @@ impl<'a, T: Cell> Sink<'a, T> {
             bin_overflow(what);
         }
         // SAFETY: ptr comes from a slice of cap elements that the sink borrows
-        // mutably for its whole lifetime, so no one else accesses it; the
-        // ranges reserved by fetch_add are pairwise disjoint and, as checked
-        // above, within the slice, so no two threads write the same element.
+        // mutably for its whole lifetime, and no one else can access it;
+        // moreover, the ranges reserved by fetch_add are pairwise disjoint and,
+        // as checked above, within the slice, which implies that no two threads
+        // write the same element.
         unsafe {
             std::ptr::copy_nonoverlapping(s.as_ptr(), self.ptr.add(start), s.len());
         }
@@ -316,8 +318,9 @@ mod tests {
     #[test]
     fn test_count_collisions_matches_sort() {
         let mut x = 0x0123_4567_89ab_cdef_u64;
-        // (points, value bits, shift, available bits, digit bits): with k = 0
-        // and with a constant digit (the last case) the fallback is used.
+        // (points, value bits, shift, available bits, digit bits). Note that
+        // with k = 0 and with a constant digit (the last case) the fallback is
+        // used.
         for &(n, bits, shift, avail, k) in &[
             (1usize << 20, 30u32, 0usize, 30usize, 10usize),
             (1 << 20, 24, 0, 24, 12),

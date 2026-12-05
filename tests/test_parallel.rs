@@ -8,8 +8,8 @@
 //! as sequential runs.
 //!
 //! Depending on the generator, the tests exercise jump-ahead or pre-scan. The
-//! incr generator is excluded, as buffers are sized assuming that points are
-//! spread evenly among bins.
+//! incr generator is excluded because buffers are sized assuming that points
+//! are spread evenly among bins.
 #![cfg(not(feature = "incr"))]
 
 use num::BigUint;
@@ -87,8 +87,8 @@ fn test_single_pass_collision_sum_matches_full() {
 fn test_single_pass_birthday_sum_matches_full() {
     let seed = 0x0BAD_F00D_DEAD_BEEF;
     let b = 2u32;
-    // Spacings are classified by their low bits, so u must not exceed the width
-    // of the output of the generator (24 bits, for RANLUX).
+    // Since spacings are classified by their low bits, u must not exceed the
+    // width of the output of the generator (24 bits, for RANLUX).
     let mut args = make_args(24, 2, 1 << 16, Some(b as usize), seed);
     args.birthday_spacings = true;
     let cells = cells_for(&args);
@@ -230,13 +230,13 @@ fn test_faithful_birthday_plain_matches_sequential() {
     assert_eq!(seq, par3, "P=3 parallel birthday must equal sequential");
 }
 
-// Same, with decimation. With this seed 40196 > 40000 points are kept, so the
+// Same, with decimation. With this seed 40196 > 40000 points are kept, and the
 // class buffer needs headroom even if b = 0.
 //
-// The 32-bit LCGs are excluded: their low bits are grossly non-uniform (bit i
-// has period 2ⁱ⁺¹), and decimation keys on low bits, so the class buffer
+// The 32-bit LCGs are excluded because their low bits are grossly non-uniform
+// (bit i has period 2ⁱ⁺¹), and decimation keys on low bits: the class buffer
 // overflows, and both runs abort. RANLUX is excluded because its outputs have
-// 24 bits, so the bits decimation keys on are always zero.
+// 24 bits, and the bits decimation keys on are always zero.
 #[cfg(not(any(
     feature = "lcg_32_32_0xec65035",
     feature = "lcg_32_32_0x915f77f5",

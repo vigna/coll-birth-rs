@@ -42,8 +42,8 @@ pub trait Cell:
     /// width of the type).
     ///
     /// The counting level of the birthday-spacings tradeoff classifies spacings
-    /// by their low bits, as spacings cluster near zero, so their top bits are
-    /// unbalanced.
+    /// by their low bits, because spacings cluster near zero, and their top
+    /// bits are unbalanced.
     fn low_bits_mask(b: usize) -> Self;
 
     /// Sorts `v` in place using a multithreaded [radix sort].
@@ -86,9 +86,9 @@ macro_rules! impl_cell {
                 v.voracious_mt_sort(parallelism());
             }
             fn sort_st(v: &mut [Self]) {
-                // In-place MSD radix sort: unlike voracious_sort, it does not
-                // allocate a scratch buffer as large as v, which would double
-                // the peak memory usage.
+                // We use an in-place MSD radix sort because, unlike
+                // voracious_sort, it does not allocate a scratch buffer as
+                // large as v, which would double the peak memory usage.
                 ska_sort(v, 8);
             }
         }
@@ -154,12 +154,12 @@ pub fn cell_index<T: Cell, const DIM: usize, const FULL: bool>(
 ///
 /// The tuple is accepted if the lowest *d* bits of all its elements are zero,
 /// and in this case the index is the concatenation of the elements without
-/// their lowest *d* bits. Exactly *t* outputs are drawn in both cases, so
-/// sample *j* starts at offset *j* · *t* of the orbit, which makes jump-ahead
-/// possible; however, the tuple is rejected as soon as an element has a nonzero
-/// low bit, and the remaining outputs are skipped, which for generators whose
-/// output is a function of the state costs just the state transition. See
-/// [`cell_index`] for the other parameters.
+/// their lowest *d* bits. Note that exactly *t* outputs are drawn in both
+/// cases: as a consequence, sample *j* starts at offset *j* · *t* of the orbit,
+/// making jump-ahead possible. However, the tuple is rejected as soon as an
+/// element has a nonzero low bit, and the remaining outputs are skipped; for
+/// generators whose output is a function of the state, skipping will cost just
+/// the state transition. See [`cell_index`] for the other parameters.
 #[inline]
 pub fn decimate_once<T: Cell, const DIM: usize, const FULL: bool>(
     prng: &mut Prng,
@@ -209,10 +209,10 @@ pub fn decimate_once<T: Cell, const DIM: usize, const FULL: bool>(
 /// tuples return [`None`].
 ///
 /// This is equivalent to drawing the index with [`cell_index`] or
-/// [`decimate_once`] and comparing its top `b` bits with `key`, but it
-/// requires `b` ≤ *u* − *d*, so that the top `b` bits depend only on the first
-/// element of the tuple: most samples are thus rejected after computing a
-/// single output. Exactly *t* outputs are drawn in all cases.
+/// [`decimate_once`] and comparing its top `b` bits with `key`, but it requires
+/// `b` ≤ *u* − *d*. In this case the top `b` bits depend only on the first
+/// element of the tuple, and most samples are rejected after computing a single
+/// output. Exactly *t* outputs are drawn in all cases.
 #[inline]
 pub fn draw_keyed<T: Cell, const DIM: usize, const DECIMATE: bool, const FULL: bool>(
     prng: &mut Prng,
@@ -261,9 +261,9 @@ pub fn draw_keyed<T: Cell, const DIM: usize, const DECIMATE: bool, const FULL: b
 
 /// Advances `prng` by `n` outputs.
 ///
-/// The outputs are discarded, so for generators whose output is a function of
-/// the state (such as counter-based generators) the compiler removes their
-/// computation, and only the state transition is left.
+/// The outputs are discarded: for generators whose output is a function of the
+/// state (e.g., counter-based generators) the compiler will remove their
+/// computation, and only the state transition will be left.
 #[inline(always)]
 fn skip_outputs(prng: &mut Prng, n: usize) {
     for _ in 0..n {
@@ -277,7 +277,7 @@ mod tests {
     use crate::prng::Prng;
 
     // Tests that decimate_once draws exactly t outputs, whether it accepts or
-    // not, and that accepted indices lie in [0 . . (2ᵘ⁻ᵈ)ᵗ). The incr
+    // not, and that accepted indices lie in [0 . . (2ᵘ⁻ᵈ)ᵗ). Note that the incr
     // generator is excluded because both outcomes must occur.
     #[cfg(not(feature = "incr"))]
     #[test]

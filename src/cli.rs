@@ -42,7 +42,7 @@ pub struct Args {
 
     /// Use decimation to keep only tuples in which every coordinate's lowest d
     /// bits are zero; a fixed number m · 2ᵇ · 2ᵗᵈ samples are scanned, keeping
-    /// ≈ m · 2ᵇ.​
+    /// about m · 2ᵇ.​
     #[arg(short = 'd', long, value_name = "d")]
     pub decimation_bits: Option<usize>,
 
@@ -103,7 +103,7 @@ impl Args {
         if self.u < 1 {
             Self::die("u must be at least 1");
         }
-        // The generator returns lacunary tuples: only a test of the same
+        // The generator returns lacunary tuples, and only a test of the same
         // dimension builds each point from one of them.
         if cfg!(feature = "LACUNARY") && self.t != crate::prng::LACUNARY_DIM {
             Self::die(&format!(
@@ -114,18 +114,19 @@ impl Args {
             ));
         }
         // Since u - d >= 1, any t > 128 makes the cell count 2^((u-d)·t) exceed
-        // 2^128; rejecting it here also keeps the `t as u32` cast in main() and
-        // the t·(u - d) product below from silently truncating or wrapping for
-        // absurd t values, which would defeat the cell-count check.
+        // 2^128. Note that rejecting it here also keeps the `t as u32` cast in
+        // main() and the t·(u - d) product below from silently truncating or
+        // wrapping for absurd values of t, which would defeat the cell-count
+        // check.
         if self.t > 128 {
             Self::die(&format!(
                 "t ({}) must be at most 128 (the cell count would exceed 2¹²⁸)",
                 self.t
             ));
         }
-        // Guard before 64 - self.s so an out-of-range shift cannot underflow the
-        // usize subtraction (which would silently accept the value and later panic
-        // or produce garbage extractions).
+        // We check the shift before computing 64 - self.s because an
+        // out-of-range shift would underflow the usize subtraction (and we
+        // would silently accept the value, and later panic or extract garbage).
         if self.s >= 64 {
             Self::die(&format!("shift ({}) must be less than 64", self.s));
         }
@@ -136,8 +137,9 @@ impl Args {
                 64 - self.s
             ));
         }
-        // Outputs have 24 bits: further bits are zero, and points would collapse
-        // onto a fraction of the cells, simulating a failure of the generator.
+        // Outputs have 24 bits. Further bits are zero, and points would
+        // collapse onto a fraction of the cells, simulating a failure of the
+        // generator.
         if cfg!(feature = "_ranlux") && self.u + self.s > 24 {
             Self::die(&format!(
                 "u ({}) can be at most 24 - shift ({}) with RANLUX, whose outputs have 24 bits",
@@ -146,8 +148,8 @@ impl Args {
             ));
         }
         let d = self.decimation_bits.unwrap_or(0);
-        // Validate d before using u - d below, so an out-of-range d cannot
-        // underflow the tradeoff bound.
+        // We validate d before using u - d below because an out-of-range d
+        // would underflow the tradeoff bound.
         if self.decimation_bits.is_some() {
             if self.m.is_none() {
                 Self::die("--decimation-bits requires an explicit m");
@@ -173,10 +175,10 @@ impl Args {
                     self.t * (self.u - d)
                 ));
             }
-            // The number of passes is 2ᵇ and must fit in a u64; b >= 64 also
-            // describes a wholly infeasible run (≥ 2⁶⁴ passes). Capping here keeps
-            // every `1u64 << b` site (validation, the --pass share, the runners)
-            // from shift-overflowing.
+            // The number of passes is 2ᵇ, and it must fit in a u64; moreover, b
+            // >= 64 describes a wholly infeasible run (at least 2⁶⁴ passes).
+            // Note that this bound keeps every `1u64 << b` (validation, the
+            // --pass share, the runners) from overflowing.
             if b >= 64 {
                 Self::die(&format!("--tradeoff-bits b ({b}) must be less than 64"));
             }
@@ -200,10 +202,10 @@ impl Args {
         }
     }
 
-    /// Reports an argument error in clap's own style (message plus usage footer)
-    /// and exits with status 2, indistinguishable from clap's native diagnostics.
-    /// Also used by `main` for constraints that involve derived quantities (point
-    /// counts, cell counts) rather than raw arguments.
+    /// Reports an argument error in clap's own style (message plus usage
+    /// footer) and exits with status 2, indistinguishable from clap's native
+    /// diagnostics. It is also used by `main` for constraints that involve
+    /// derived quantities (point counts, cell counts) instead of raw arguments.
     pub fn die(msg: &str) -> ! {
         use clap::CommandFactory;
         Args::command()

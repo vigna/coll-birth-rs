@@ -6,9 +6,9 @@
 
 //! Tests of the collision runners.
 //!
-//! Buffers are sized assuming that points are spread evenly among bins (a
-//! degenerate generator such as incr would overflow them), so the tests run
-//! only with splitmix.
+//! The tests run only with splitmix because buffers are sized assuming that
+//! points are spread evenly among bins (a degenerate generator such as incr
+//! would overflow them).
 #![cfg(feature = "splitmix")]
 
 use num::BigUint;
@@ -80,7 +80,7 @@ fn test_tradeoff_sum_equals_single_run_with_decimation() {
 
     let start = Prng::new(7);
 
-    // The number of points kept is random, so buffers need headroom.
+    // The number of points kept is random, and buffers need headroom.
     let scan_len = points << (t * d);
 
     let mut single = start;

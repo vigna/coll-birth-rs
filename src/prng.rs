@@ -29,17 +29,17 @@
 //!
 //! The `LACUNARY` feature, combined with an MWC feature (and possibly with
 //! `MWCX`), returns, from each block of *k* + 2 consecutive outputs of an MWC
-//! generator with lag *k*, the outputs of index 0, 1, and *k* + 1, so that a
-//! three-dimensional test (which is the only one accepted) tests the lacunary
+//! generator with lag *k*, the outputs of index 0, 1, and *k* + 1. In this way,
+//! a three-dimensional test (the only one accepted) will test the lacunary
 //! triples (*xₙ*, *xₙ*₊₁, *xₙ*₊*ₖ*₊₁), which lie in planes at a distance
 //! similar to that of the successive triples of an MWC generator with lag one.
 //!
 //! The `ranlux_0`, …, `ranlux_4` features select [Lüscher's RANLUX] at the
 //! given luxury level. When combined with a RANLUX feature, `LACUNARY` returns
 //! the outputs involved in a sparse linear relation among those kept by the
-//! generator, so that a test whose dimension is the weight of the relation
-//! ([`LACUNARY_DIM`], the only one accepted) tests points lying on a family of
-//! parallel hyperplanes (see the [RANLUX example]).
+//! generator. A test whose dimension is the weight of the relation
+//! ([`LACUNARY_DIM`], the only one accepted) will then test points lying on a
+//! family of parallel hyperplanes (see the [RANLUX example]).
 //!
 //! [Cargo features]: https://doc.rust-lang.org/cargo/reference/features.html
 //! [new]: Prng::new
@@ -52,8 +52,8 @@
 //! [RANLUX example]: crate#example-ranlux
 
 // When no PRNG feature is selected, the _prng marker (enabled by every PRNG
-// feature in Cargo.toml) is off. Emit one clear error AND expose a placeholder Prng
-// so the rest of the crate still type-checks.
+// feature in Cargo.toml) is off. In this case we emit a single clear error, and
+// we expose a placeholder Prng to make the rest of the crate type-check.
 #[cfg(not(feature = "_prng"))]
 compile_error!(
     "no PRNG selected: enable exactly one PRNG feature, as in `--features splitmix` \
@@ -438,9 +438,9 @@ mod lacunary {
     /// *x*ₙ₊ₖ₊₁ of an MWC generator with lag *k*, the triple *x*ₙ, *x*ₙ₊₁,
     /// *x*ₙ₊ₖ₊₁.
     ///
-    /// A three-dimensional test, which builds each point from three
-    /// consecutive outputs starting from the first one, thus tests the
-    /// non-overlapping lacunary triples of the generator.
+    /// A three-dimensional test, which builds each point from three consecutive
+    /// outputs starting from the first one, thus tests the nonoverlapping
+    /// lacunary triples of the generator.
     #[derive(Clone, Copy)]
     pub struct Prng {
         mwc: Mwc,
@@ -570,8 +570,8 @@ macro_rules! ranlux_level {
 /// RANLUX decimates the subtract-with-borrow generator *x*ₙ = (*x*ₙ₋₁₀ −
 /// *x*ₙ₋₂₄ − *c*ₙ₋₁) mod 2²⁴ of [Marsaglia and Zaman], where the borrow *c*ₙ is
 /// 1 if *x*ₙ₋₁₀ − *x*ₙ₋₂₄ − *c*ₙ₋₁ < 0, and 0 otherwise: from each block of *p*
-/// outputs it keeps the first 24, where *p*, which is determined by the luxury
-/// level, is 24, 48, 97, 223, or 389.
+/// outputs it keeps the first 24, where *p* is determined by the luxury level
+/// (24, 48, 97, 223, or 389).
 ///
 /// The generator is an LCG in disguise: if *b* = 2²⁴ and *m* = *b*²⁴ − *b*¹⁰ +
 /// 1, the state with outputs *x*ₙ₋₂₄, …, *x*ₙ₋₁ and carry *c*ₙ₋₁ corresponds to
@@ -584,7 +584,7 @@ macro_rules! ranlux_level {
 /// *b* of an integer, whatever the carries are. Decimation does not remove such
 /// relations: it just hides those involving discarded outputs.
 ///
-/// Since *z*²⁴ − *z*¹⁴ + 1 is a polynomial in *z*², there are such relations
+/// Because *z*²⁴ − *z*¹⁴ + 1 is a polynomial in *z*², there are such relations
 /// with small coefficients among outputs with offsets of the same parity. The
 /// relation of each level ([`RELATION`]) has been found by lattice reduction,
 /// and its weight is 3, 5, 8, 16, and 23, respectively. The points of a test of
@@ -594,18 +594,18 @@ macro_rules! ranlux_level {
 ///
 /// # Implementation Notes
 ///
-/// The generator is seeded as [`std::ranlux24_base`], so that the output of
+/// The generator is seeded as [`std::ranlux24_base`]: the output of
 /// [`new(0)`][new] is that of a default-constructed instance, and reproduces
 /// the value mandated by the C++ standard. Note that in the standard library
-/// [`ranlux24`] keeps 23 outputs out of 223, whereas we keep 24 as in the
+/// [`ranlux24`] keeps 23 outputs out of 223, while we keep 24 as in the
 /// original RANLUX.
 ///
 /// There is a schedule of [`LEN`] outputs for each period of [`PERIOD`]
 /// subtract-with-borrow steps: the first 24 outputs of *p* or, with the
-/// `LACUNARY` feature, the outputs of a relation in a block of 2*p*, so that
-/// different tuples share no output. Offsets are subtract-with-borrow steps
-/// from the start of such a block, which is aligned with the blocks of *p*
-/// outputs, and they all fall in the first 24 outputs of a block of *p*.
+/// `LACUNARY` feature, the outputs of a relation in a block of 2*p* (in this
+/// way, different tuples share no output). Offsets are subtract-with-borrow
+/// steps from the start of such a block, which is aligned with the blocks of
+/// *p* outputs, and they all fall in the first 24 outputs of a block of *p*.
 ///
 /// [Lüscher's RANLUX]: https://luscher.web.cern.ch/luscher/ranlux/
 /// [Marsaglia and Zaman]: https://doi.org/10.1214/aoap/1177005878
@@ -786,7 +786,7 @@ mod ranlux {
         /// one, as the base-*b* digits of *Z* / *m*.
         ///
         /// The correspondence is not injective, but equivalent states yield the
-        /// same outputs, as outputs depend only on *Z*: since a state reached
+        /// same outputs, as outputs depend only on *Z*. Because a state reached
         /// by 24 steps or more is the one recovered from its *Z*, this method
         /// might change, with respect to stepping, just the representation of
         /// the initial state.
@@ -859,7 +859,7 @@ mod ranlux {
             let target = self.pos as u128 + n as u128;
             let (periods, pos) = (target / LEN as u128, (target % LEN as u128) as usize);
             // A period is at least as long as LEN steps, and steps_to() is
-            // monotone in a period, so the difference is nonnegative.
+            // monotone in a period, hence the difference is nonnegative.
             let steps = periods * PERIOD as u128 + steps_to(pos) as u128;
             self.swb.skip(steps - steps_to(self.pos) as u128);
             self.pos = pos;
@@ -977,8 +977,8 @@ mod ranlux {
         #[test]
         fn test_relation() {
             // The residue must be bounded by the sum of the absolute values of
-            // the coefficients: for uniform outputs, the probability of this
-            // event is at most ≈ 2⁻¹⁰ per sample.
+            // the coefficients. For uniform outputs, the probability of this
+            // event is at most about 2⁻¹⁰ per sample.
             let l1: i64 = RELATION.iter().map(|&(_, c)| c.abs()).sum();
             let mut swb = Swb::new(42);
             for _ in 0..10000 {
@@ -1212,8 +1212,8 @@ impl Prng {
     }
 
     pub fn try_skip(&mut self, n: u64) -> Result<(), ()> {
-        // A step multiplies the state by x in the ring above, so n steps
-        // multiply it by xⁿ, which is applied to the state with the
+        // A step multiplies the state by x in the ring above, and n steps
+        // multiply it by xⁿ; we apply the latter to the state with the
         // accumulate-and-step loop of the jump functions of the reference
         // implementation.
         let poly = Self::jump_poly(n);
@@ -1283,7 +1283,7 @@ pub struct Prng {
 impl Prng {
     pub const NAME: &str = "RomuDuo";
     pub fn new(seed: u64) -> Self {
-        // Romu requires a non-zero state; remap the degenerate all-zero seed.
+        // Romu requires a nonzero state: we remap the degenerate all-zero seed.
         let seed = if seed == 0 { 0x9e3779b97f4a7c15 } else { seed };
         Self { x: seed, y: seed }
     }
@@ -1314,7 +1314,7 @@ pub struct Prng {
 impl Prng {
     pub const NAME: &str = "RomuDuoJr";
     pub fn new(seed: u64) -> Self {
-        // Romu requires a non-zero state; remap the degenerate all-zero seed.
+        // Romu requires a nonzero state: we remap the degenerate all-zero seed.
         let seed = if seed == 0 { 0x9e3779b97f4a7c15 } else { seed };
         Self { x: seed, y: seed }
     }
@@ -1380,7 +1380,7 @@ pub struct Prng {
 impl Prng {
     pub const NAME: &str = "RomuTrio32";
     pub fn new(seed: u64) -> Self {
-        // Romu requires a non-zero state; remap the degenerate all-zero seed.
+        // Romu requires a nonzero state: we remap the degenerate all-zero seed.
         let seed = if seed == 0 { 0x9e3779b97f4a7c15 } else { seed };
         Self {
             x: seed as u32,
@@ -1491,9 +1491,10 @@ impl Prng {
 
 // ----- 64-bit LCGs --------------------------------------------------------------------
 
-// Truncated 64-bit LCG x ↦ A·x + 1 over the full 64-bit word, parameterized by the
-// multiplier A. The macro lets new multipliers be added with a single gated
-// invocation (see below), exactly like the MWC families above.
+// Truncated 64-bit LCG x ↦ A·x + 1 over the full 64-bit word, parameterized by
+// the multiplier A. The macro makes it possible to add new multipliers with a
+// single gated invocation (see below), as in the case of the MWC families
+// above.
 #[cfg(feature = "_lcg64")]
 macro_rules! lcg64 {
     ($a:expr) => {
@@ -1513,9 +1514,9 @@ macro_rules! lcg64 {
 
             #[inline(always)]
             pub fn next_u64(&mut self) -> u64 {
-                // The 64-bit state already fills the word; the test reads the top
-                // u bits, which are the high-quality bits of the LCG (the low bits
-                // have short periods), so no left-justifying shift is needed.
+                // The 64-bit state already fills the word, and the test reads
+                // the top u bits, which are the high-quality bits of the LCG
+                // (the low bits have short periods): no shift is needed.
                 self.x = self.x.wrapping_mul(LCG64_A).wrapping_add(1);
                 self.x
             }
@@ -1617,10 +1618,10 @@ mod skip_tests {
     use super::*;
 
     // A single generic test that works for every feature-selected generator.
-    // For skip-capable generators it checks that try_skip(n) lands on the same
-    // state as n sequential next_u64() calls, and that two skips compose.
-    // For generators without jump-ahead (try_skip returns Err), there is
-    // nothing to verify and the test passes trivially.
+    // For generators that can jump ahead, we check that try_skip(n) lands on
+    // the same state as n sequential next_u64() calls, and that two skips
+    // compose. For generators without jump-ahead (try_skip returns Err) there
+    // is nothing to verify, and the test passes trivially.
     #[test]
     fn test_skip_matches_repeated_next() {
         let seed = 0x0123_4567_89ab_cdef;
@@ -1642,9 +1643,9 @@ mod skip_tests {
                 );
             }
         }
-        // Composition: two successive skips must equal one combined skip. Trivial
-        // for counter generators; exercises the doubling (LCG) and modpow (MWC)
-        // jump-ahead with large exponents.
+        // Composition: two successive skips must be equal to one combined skip.
+        // This is trivial for counter generators, but it exercises the doubling
+        // (LCG) and modular-power (MWC) jump-ahead with large exponents.
         let (x, y) = (1u64 << 40, (1u64 << 41) + 12_345);
         let skip_err = "try_skip failed on a skip-capable generator";
         let mut p = Prng::new(seed);

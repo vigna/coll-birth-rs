@@ -6,8 +6,8 @@
 
 //! Tests of the birthday-spacings runners.
 //!
-//! Buffers are sized assuming that points are spread evenly among bins, so the
-//! tests run only with splitmix.
+//! The tests run only with splitmix because buffers are sized assuming that
+//! points are spread evenly among bins.
 #![cfg(feature = "splitmix")]
 
 use num::BigUint;

@@ -83,10 +83,10 @@ pub fn run_birthday<T: Cell, const DIM: usize, const DECIMATE: bool, const FULL:
 /// Each element is replaced by its difference with its predecessor, and the
 /// first element by the wrap-around spacing `cells` − max + min.
 ///
-/// The wrap-around spacing lies in \[1 . . `cells`\], so it might not be
-/// representable (e.g., 2⁶⁴ cells in a `u64`), and it is equal to `cells` only
-/// if min = max. Thus, it is computed through `cells` − 1, and in the
-/// degenerate case it is replaced by a nonzero value: since all other spacings
+/// The wrap-around spacing lies in \[1 . . `cells`\], and it might not be
+/// representable (e.g., 2⁶⁴ cells in a `u64`); however, it is equal to `cells`
+/// only if min = max. We thus compute it through `cells` − 1, and in the
+/// degenerate case we replace it with a nonzero value: as all other spacings
 /// are then zero, the number of collisions does not change.
 pub(crate) fn compute_spacings<T: Cell>(v: &mut [T], cells: &BigUint) {
     if v.is_empty() {
@@ -110,14 +110,14 @@ pub(crate) fn compute_spacings<T: Cell>(v: &mut [T], cells: &BigUint) {
         }
     });
 
-    // Fix the first spacing of each chunk except the first one.
+    // We fix the first spacing of each chunk except the first one.
     v.par_chunks_mut(chunk_size)
         .enumerate()
         .skip(1)
         .for_each(|(i, c)| c[0] -= chunk_tails[i - 1]);
 
-    // The first element is still the minimum: replace it with the wrap-around
-    // spacing.
+    // The first element is still the minimum, and we replace it with the
+    // wrap-around spacing.
     if global_min == global_max {
         v[0] = T::from_u64(1);
     } else {
@@ -140,22 +140,22 @@ pub(crate) fn compute_spacings<T: Cell>(v: &mut [T], cells: &BigUint) {
 ///   points of each interval are generated, sorted, and replaced by their
 ///   spacings; the first spacing of an interval is computed using the maximum
 ///   of the previous interval, and the wrap-around spacing (`cells` − max +
-///   min) is computed at the end. Since the intervals are contiguous and
+///   min) is computed at the end. Because the intervals are contiguous and
 ///   visited in order, these are exactly the spacings of all points.
 ///
 /// - The outer (counting) level partitions spacings into 2ᵇ classes by their
-///   *lowest* *b* bits, as spacings cluster near zero, so their top bits are
-///   unbalanced. Each pass keeps, sorts, and counts the spacings of a class.
-///   Since equal spacings fall in the same class, the sum of the numbers of
-///   collisions of the classes is the number of collisions of all spacings,
-///   but only about `points` / 2ᵇ spacings (and `points` / 2ᵇ points) are in
-///   memory at the same time.
+///   *lowest* *b* bits, because spacings cluster near zero, and their top bits
+///   are unbalanced. Each pass keeps, sorts, and counts the spacings of a
+///   class. As equal spacings fall in the same class, the sum of the numbers of
+///   collisions of the classes is the number of collisions of all spacings, but
+///   only about `points` / 2ᵇ spacings (and `points` / 2ᵇ points) are in memory
+///   at the same time.
 ///
-/// The result is thus the same as that of [`run_birthday`].
+/// The result is the same as that of [`run_birthday`].
 ///
 /// This function runs a single repetition, and it is called by [`run_test`].
-/// The parallel counterpart is [`run_birthday_parallel`], which returns the
-/// same result.
+/// The parallel counterpart, [`run_birthday_parallel`], returns the same
+/// result.
 ///
 /// Returns the number of collisions among spacings and the number of points
 /// actually kept.
@@ -203,7 +203,7 @@ pub fn run_birthday_tradeoff<T: Cell, const DIM: usize, const DECIMATE: bool, co
     let mut total_points = 0usize;
     let mut sw = Stopwatch::new();
     eprintln!("Birthday tradeoff over {num_passes} spacing-classes");
-    // Times a class, that is, a sweep over all intervals.
+    // Times a class (i.e., a sweep over all intervals).
     let mut class_sw = Stopwatch::new();
     let cells_f64 = params.cells.to_f64().unwrap();
     // The nominal null distribution of a class, for the progress p-values.
@@ -227,7 +227,8 @@ pub fn run_birthday_tradeoff<T: Cell, const DIM: usize, const DECIMATE: bool, co
                 k + 1,
                 num_passes
             );
-            // Replay the same sample stream, keeping the points in interval k.
+            // We replay the same sample stream, keeping the points in interval
+            // k.
             let mut local = snapshot;
             let mut len = 0usize;
             for _ in 0..scan_len {
@@ -267,7 +268,8 @@ pub fn run_birthday_tradeoff<T: Cell, const DIM: usize, const DECIMATE: bool, co
             }
             global_max = Some(interval_max);
 
-            // Scatter-back: replace each point by its spacing to its predecessor.
+            // Scatter-back: we replace each point by its spacing to its
+            // predecessor.
             for i in (1..len).rev() {
                 scratch[i] = scratch[i] - scratch[i - 1];
             }
@@ -294,8 +296,8 @@ pub fn run_birthday_tradeoff<T: Cell, const DIM: usize, const DECIMATE: bool, co
         }
 
         // The wrap-around spacing cells − max + min is equal to cells, which
-        // might not be representable, only if all points coincide: in this
-        // case all other spacings are zero, so we can drop it.
+        // might not be representable, only if all points coincide. In this case
+        // all other spacings are zero, and we can drop it.
         if let (Some(gmin), Some(gmax)) = (global_min, global_max) {
             if gmin != gmax {
                 let mut wrap = cells_m1 - gmax;
@@ -351,13 +353,14 @@ pub fn run_birthday_tradeoff<T: Cell, const DIM: usize, const DECIMATE: bool, co
 /// samples among threads as [`run_test_parallel`] does:
 ///
 /// - At the inner (distance) level, for each interval the threads write points
-///   into disjoint regions of a buffer, which are then compacted and sorted.
-///   Spacings are computed on the fly, leaving the sorted interval unmodified;
-///   the first spacing of an interval is computed using the maximum of the
-///   previous interval, and the wrap-around spacing is computed at the end.
+///   into disjoint regions of a buffer; the regions are then compacted and
+///   sorted. Spacings are computed on the fly, leaving the sorted interval
+///   unmodified; the first spacing of an interval is computed using the maximum
+///   of the previous interval, and the wrap-around spacing is computed at the
+///   end.
 ///
 /// - At the outer (counting) level, the spacings of the current class are
-///   copied in parallel into a buffer, which is then sorted and scanned to
+///   copied in parallel into a buffer; the buffer is then sorted and scanned to
 ///   count collisions. If *b* = 0, there is a single interval and a single
 ///   class.
 ///
@@ -366,7 +369,7 @@ pub fn run_birthday_tradeoff<T: Cell, const DIM: usize, const DECIMATE: bool, co
 ///
 /// Differently from the sequential runners called by [`run_test`], this
 /// function runs all repetitions, prints the header, and selects modes at run
-/// time rather than using const generics.
+/// time, without const generics.
 ///
 /// Returns the total number of collisions and the sum of the null
 /// distributions of the repetitions, each conditioned on the number of points
@@ -414,9 +417,9 @@ pub fn run_birthday_parallel<T: Cell>(
     let caps: Box<[usize]> = (0..num_cpus).map(block_cap).collect();
     let interval_cap: usize = caps.iter().sum();
     // The class buffer accumulates the spacings of a class over all intervals.
-    // Under decimation their number is random, with mean points, so the buffer
-    // needs the full t · d + b headroom (buffer_size(points, b) provides none
-    // if b = 0).
+    // Under decimation their number is random, with mean points, and the buffer
+    // needs the full t · d + b headroom (note that buffer_size(points, b)
+    // provides none if b = 0).
     let class_cap = buffer_size(scan_total, partition_bits).max(1);
 
     let params = GridParams {
@@ -448,7 +451,7 @@ pub fn run_birthday_parallel<T: Cell>(
     let live_elems: usize = interval_cap + class_cap;
 
     // Each buffer holds one bin of the scan (the points of an interval, or the
-    // spacings of a class), so the nominal load is twice the bin mean.
+    // spacings of a class), hence the nominal load is twice the bin mean.
     let headroom_suffix = headroom_desc(
         live_elems,
         2.0 * (scan_total as f64) / 2.0f64.powi(partition_bits as i32),
@@ -463,8 +466,8 @@ pub fn run_birthday_parallel<T: Cell>(
         points,
         size_of::<T>() * 8,
         points >> b,
-        // In floating point, as the size in bytes might overflow a usize (in
-        // which case alloc_mmap will fail later).
+        // We compute in floating point because the size in bytes might overflow
+        // a usize (in which case alloc_mmap will fail later).
         live_elems as f64 * size_of::<T>() as f64 / 2.0f64.powi(30),
         headroom_suffix,
         mode_suffix
@@ -501,7 +504,7 @@ pub fn run_birthday_parallel<T: Cell>(
             "Rep {}/{}: {} value intervals x {} spacing classes",
             rep, args.reps, num_passes, num_passes
         );
-        // Times a class, that is, a sweep over all intervals.
+        // Times a class (i.e., a sweep over all intervals).
         let mut class_sw = Stopwatch::new();
         // The nominal null distribution of a class, for the progress p-values
         // (the final p-value is conditioned on the number of points kept).
@@ -544,11 +547,11 @@ pub fn run_birthday_parallel<T: Cell>(
                     continue;
                 }
                 eprint!("[{:.3}s] ", isw.lap());
-                // The interval is partitioned into buckets by the top bits below
+                // We partition the interval into buckets by the top bits below
                 // those fixed by the interval, and then each bucket is sorted
-                // and its spacings filtered on its own (see the buckets module);
-                // the interval is sorted as a whole only if buckets cannot be
-                // used.
+                // and its spacings filtered on its own (see the buckets
+                // module); we sort the interval as a whole only if buckets
+                // cannot be used.
                 let interval: &mut [T] = &mut unit[..total];
                 let avail = cell_bits - b;
                 let k = buckets::digit_bits(total, avail);
@@ -571,7 +574,8 @@ pub fn run_birthday_parallel<T: Cell>(
                             let cur = s[i];
                             let spacing = cur - prev;
                             prev = cur;
-                            // w < i, so we overwrite only points already read.
+                            // Since w < i, we overwrite only points already
+                            // read.
                             if spacing & spacing_mask == class_target {
                                 s[w] = spacing;
                                 w += 1;
@@ -618,10 +622,11 @@ pub fn run_birthday_parallel<T: Cell>(
                     global_max = Some(interval_max);
 
                     eprint!("[{:.3}s] filter...", isw.lap());
-                    // Copy the spacings of the class into the class buffer, in two
-                    // parallel passes (count, then write). The first point of the
-                    // first interval is skipped, as its spacing is the wrap-around
-                    // one. Order is irrelevant, as the class buffer will be sorted.
+                    // We copy the spacings of the class into the class buffer
+                    // in two parallel passes (count, then write). The first
+                    // point of the first interval is skipped, as its spacing is
+                    // the wrap-around one. Note that order is irrelevant
+                    // because the class buffer will be sorted.
                     let start = if prev_max.is_none() { 1 } else { 0 };
                     let interval: &[T] = interval;
                     let span = total - start;
@@ -683,8 +688,8 @@ pub fn run_birthday_parallel<T: Cell>(
             }
 
             // The wrap-around spacing cells − max + min is equal to cells,
-            // which might not be representable, only if all points coincide: in
-            // this case all other spacings are zero, so we can drop it.
+            // which might not be representable, only if all points coincide. In
+            // this case all other spacings are zero, and we can drop it.
             if let (Some(gmin), Some(gmax)) = (global_min, global_max) {
                 if gmin != gmax {
                     let mut wrap = cells_m1 - gmax;
@@ -702,9 +707,9 @@ pub fn run_birthday_parallel<T: Cell>(
             // progress.
             let mut csw = Stopwatch::new();
             eprint!("  Class {}/{}, spacings: ", j + 1, num_passes);
-            // Only equalities matter, so spacings are bucketed by the bits just
+            // Only equalities matter: we thus bucket spacings by the bits just
             // above the b bits fixed by the class, which are close to uniform,
-            // whereas the top bits are not, as spacings cluster near zero.
+            // while the top bits are not, as spacings cluster near zero.
             let k = buckets::digit_bits(class_len, cell_bits.saturating_sub(b));
             let class_coll =
                 buckets::count_collisions(&mut class[..class_len], b, k, Some(&mut csw));
@@ -733,14 +738,14 @@ pub fn run_birthday_parallel<T: Cell>(
         }
 
         tot += rep_coll as u128;
-        // Condition the null distribution on the points actually kept.
+        // We condition the null distribution on the points actually kept.
         let null_rep = test_null(rep_points, cells_f64, true);
         null_sum += null_rep;
         let elapsed = psw.lap();
         if args.pass.is_some() {
-            // With --pass, rep_coll is the count of one class, so a p-value
-            // would be meaningless: main prints the count and the share of the
-            // null distribution.
+            // With --pass, rep_coll is the count of one class, and a p-value
+            // would be meaningless: main will print the count and the share of
+            // the null distribution.
             if args.reps > 1 {
                 eprintln!("[{elapsed:.3}s] {rep_coll}\tcombined: {tot}");
             } else {
@@ -781,9 +786,9 @@ mod spacing_tests {
         assert_eq!(v[2], u64::MAX - 10);
     }
 
-    // If all n points coincide, the wrap-around spacing would be 2⁶⁴; it is
-    // replaced by a nonzero value, so the n − 1 zero spacings yield the correct
-    // count n − 2.
+    // If all n points coincide, the wrap-around spacing would be 2⁶⁴. It is
+    // replaced by a nonzero value, and the n − 1 zero spacings yield the
+    // correct count n − 2.
     #[test]
     fn test_degenerate_equal_points_at_width_boundary() {
         let cells = BigUint::from(1u8) << 64;

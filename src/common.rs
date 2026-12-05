@@ -31,18 +31,18 @@ use crate::util::{Stopwatch, parallelism, superscript};
 ///
 /// # Implementation Notes
 ///
-/// [`MmapFlags::POPULATE`] would prefault the buffer as base (4 KiB) pages, so
-/// we use [`MmapFlags::TRANSPARENT_HUGE_PAGES`] and prefault the buffer by
-/// touching one byte every 2 MiB. If transparent huge pages are not available
-/// (e.g., on macOS, or on Linux if they are disabled), this faults in a single
-/// base page every 2 MiB, and the rest of the buffer is faulted in on first
-/// access.
+/// [`MmapFlags::POPULATE`] would prefault the buffer as base (4 KiB) pages. For
+/// this reason we use [`MmapFlags::TRANSPARENT_HUGE_PAGES`], and we prefault
+/// the buffer by touching one byte every 2 MiB. If transparent huge pages are
+/// not available (e.g., on macOS, or on Linux if they are disabled), this
+/// faults in a single base page every 2 MiB, and the rest of the buffer will be
+/// faulted in on first access.
 ///
 /// [`MmapFlags::POPULATE`]: https://docs.rs/mmap-rs/latest/mmap_rs/struct.MmapFlags.html#associatedconstant.POPULATE
 /// [`MmapFlags::TRANSPARENT_HUGE_PAGES`]: https://docs.rs/mmap-rs/latest/mmap_rs/struct.MmapFlags.html#associatedconstant.TRANSPARENT_HUGE_PAGES
 pub(crate) fn alloc_mmap<T>(n: usize) -> MmapMut {
-    // A failed allocation is not a bug, so we exit with an explanation rather
-    // than panicking.
+    // A failed allocation is not a bug: we exit with an explanation instead of
+    // panicking.
     fn alloc_error(n: usize, detail: &dyn std::fmt::Display) -> ! {
         eprintln!(
             "\ncannot allocate a buffer of {n} memory locations: {detail}; \
@@ -75,11 +75,11 @@ pub(crate) fn alloc_mmap<T>(n: usize) -> MmapMut {
 /// the *n* = 2^`partition_bits` bins of a balls-into-bins experiment with
 /// `points` balls. If `partition_bits` is zero, the result is `points`.
 ///
-/// Since the load of a bin is a sum of independent indicators, by Bernstein's
-/// inequality and a union bound the probability that some bin receives at
-/// least *m* + λ balls, where *m* = `points` / *n*, is at most *n* ·
-/// exp(−λ² / (2(*m* + λ / 3))). This bound is 10⁻¹⁰⁰⁰ for λ = *L* / 3 +
-/// √(*L*² / 9 + 2*mL*), where *L* = ln *n* + 1000 ln 10.
+/// The load of a bin is a sum of independent indicators: by Bernstein's
+/// inequality and a union bound, the probability that some bin receives at
+/// least *m* + λ balls, where *m* = `points` / *n*, is at most *n* · exp(−λ² /
+/// (2(*m* + λ / 3))). This bound is 10⁻¹⁰⁰⁰ for λ = *L* / 3 + √(*L*² / 9 +
+/// 2*mL*), where *L* = ln *n* + 1000 ln 10.
 ///
 /// The bound is essentially tight: by Theorem 1 of [Raab and Steger], in the
 /// heavily loaded case the maximum load is *m* + √(2*m* ln *n*) (1 − *o*(1)).
@@ -100,10 +100,10 @@ pub fn buffer_size(points: usize, partition_bits: usize) -> usize {
 /// Exits the process when a bin (e.g., a tradeoff pass or a spacing class)
 /// overflows its buffer.
 ///
-/// Since buffers are sized by [`buffer_size`], for a uniform generator this
-/// happens with probability less than 10⁻¹⁰⁰⁰, so the generator is grossly
-/// non-uniform. We exit rather than panicking, also in worker threads, so that
-/// the message is not buried under a backtrace.
+/// Buffers are sized by [`buffer_size`], and for a uniform generator an
+/// overflow happens with probability less than 10⁻¹⁰⁰⁰: the generator must be
+/// grossly non-uniform. Note that we exit instead of panicking, also in worker
+/// threads, because otherwise the message would be buried under a backtrace.
 pub(crate) fn bin_overflow(what: &str) -> ! {
     eprintln!(
         "\n{what} overflowed its buffer: a bin received more elements than its \
@@ -115,12 +115,12 @@ pub(crate) fn bin_overflow(what: &str) -> ! {
     std::process::exit(1);
 }
 
-/// Returns the number of samples scanned by a pass, that is, `points` · 2ᵗᵈ.
+/// Returns the number of samples scanned by a pass (i.e., `points` · 2ᵗᵈ).
 ///
 /// # Panics
 ///
 /// Panics if the result does not fit in a `usize`. Note that [`checked_shl`]
-/// checks only the shift amount, so the product must be checked separately.
+/// checks only the shift amount, and the product must be checked separately.
 ///
 /// [`checked_shl`]: usize::checked_shl
 pub(crate) fn scan_samples(points: usize, t: usize, d: usize) -> usize {
@@ -243,14 +243,14 @@ impl GridParams<'_> {
     }
 }
 
-/// Returns the number of pairs of adjacent equal elements of a sorted slice,
-/// that is, the number of elements minus the number of distinct elements.
+/// Returns the number of pairs of adjacent equal elements of a sorted slice
+/// (i.e., the number of elements minus the number of distinct elements).
 ///
 /// # Implementation Notes
 ///
-/// The slice is split into contiguous chunks, and pairs straddling chunk
-/// boundaries are counted separately: on very large slices, this is much
-/// faster than [`par_windows`].
+/// We split the slice into contiguous chunks, and we count separately pairs
+/// straddling chunk boundaries. On very large slices, this is much faster than
+/// [`par_windows`].
 ///
 /// [`par_windows`]: rayon::slice::ParallelSlice::par_windows
 #[inline]
@@ -272,7 +272,8 @@ pub(crate) fn count_adjacent_equals<T: Cell>(v: &[T]) -> usize {
             count
         })
         .sum();
-    // Pairs straddling a chunk boundary: this chunk's first vs. the previous tail.
+    // Pairs straddling a chunk boundary (the first element of this chunk and
+    // the last one of the previous chunk).
     let borders: usize = v
         .par_chunks(chunk_size)
         .enumerate()
@@ -287,8 +288,8 @@ pub(crate) fn count_adjacent_equals<T: Cell>(v: &[T]) -> usize {
 ///
 /// The number of collisions of a multiset (the number of elements minus the
 /// number of distinct elements, see [`count_adjacent_equals`]) can thus be
-/// maintained as sorted runs are added: adding `stage` to the union of `runs`
-/// increases it by `stage.len()` minus the returned value. In this way,
+/// maintained as sorted runs are added, because adding `stage` to the union of
+/// `runs` increases it by `stage.len()` minus the returned value. In this way,
 /// checkpoints need not merge runs into a single sorted sequence, which would
 /// rewrite all the points seen so far at each checkpoint.
 ///
@@ -364,8 +365,8 @@ impl OrbitPartition {
             let mut probe = Prng::new(seed);
             probe.try_skip(0).is_ok()
         };
-        // There cannot be more threads than samples, as an empty chunk would
-        // lead to a zero-size allocation, which alloc_mmap rejects.
+        // There cannot be more threads than samples because an empty chunk
+        // would lead to a zero-size allocation, which alloc_mmap rejects.
         let num_cpus = num_cpus.min(scan_total).max(1);
         Self {
             num_cpus,
@@ -455,9 +456,9 @@ impl OrbitPartition {
 ///
 /// `boundaries` must be sorted, and its elements must be smaller than
 /// `total_cells`. The state at `boundaries[i]` is the same that
-/// [`try_skip(boundaries[i] * t)`][try_skip] would yield, so this function
-/// makes it possible to split the orbit among threads for generators that
-/// cannot jump ahead. The final state is the start of the next repetition.
+/// [`try_skip(boundaries[i] * t)`][try_skip] would yield. This function makes
+/// it possible to split the orbit among threads for generators that cannot jump
+/// ahead. The final state is the start of the next repetition.
 ///
 /// [try_skip]: crate::prng::Prng::try_skip
 pub(crate) fn prescan_checkpoints(
@@ -562,12 +563,12 @@ pub(crate) fn gen_pass_dispatch<T: Cell>(
 /// # Implementation Notes
 ///
 /// The gaps lying below position *n* are filled with the points lying at or
-/// above it, of which there are exactly as many. Since the two sets of
+/// above it, of which there are exactly as many. Because the two sets of
 /// positions are disjoint, the order of the moves does not matter, and the
-/// points already below *n* do not move. Thus, at most Σ (`caps[i]` −
-/// `used[i]`) points are moved, that is, at most the headroom of the regions,
-/// rather than almost all points, as shifting the regions leftward would
-/// require. If `used[i]` = `caps[i]` for all `i`, nothing is moved.
+/// points already below *n* do not move. We move at most Σ (`caps[i]` −
+/// `used[i]`) points (i.e., at most the headroom of the regions), and not
+/// almost all points, as shifting the regions leftward would require. If
+/// `used[i]` = `caps[i]` for all `i`, nothing is moved.
 fn fill_gaps<T: Cell>(buf: &mut [T], caps: &[usize], used: &[usize]) -> usize {
     debug_assert_eq!(caps.len(), used.len());
     let n: usize = used.iter().sum();
@@ -614,8 +615,8 @@ fn fill_gaps<T: Cell>(buf: &mut [T], caps: &[usize], used: &[usize]) -> usize {
 /// Thread `i` scans `chunk(i)` samples starting from `snapshots[i]`, and writes
 /// the points it keeps into a region of `buf` of size `caps[i]` (see
 /// [`gen_pass_dispatch`]). The gaps between the regions are then filled (see
-/// [`fill_gaps`]), so the points are stored, unsorted, at the start of `buf`,
-/// whose length must be at least Σ `caps`.
+/// [`fill_gaps`]). After that, the points are stored, unsorted, at the start of
+/// `buf`, whose length must be at least Σ `caps`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn gen_unit_contiguous<T: Cell>(
     buf: &mut [T],
@@ -676,12 +677,12 @@ const LANES: usize = 4;
 ///
 /// If the generator can jump ahead and `len` is large enough, the samples are
 /// split into [`LANES`] contiguous ranges that are scanned in an interleaved
-/// fashion, starting from states obtained by jump-ahead: the state transitions
-/// of different lanes are independent, so the processor can overlap their
+/// fashion, starting from states obtained by jump-ahead. The state transitions
+/// of different lanes are independent, and the processor can overlap their
 /// latencies, which bound the speed of generators whose transition is a long
-/// dependency chain (e.g., a multiplication). The samples are the same, but
-/// they are presented to `f` in a different order, which does not matter as
-/// all callers store them unsorted.
+/// dependency chain (e.g., a multiplication). Note that the samples are the
+/// same, but they are presented to `f` in a different order; this does not
+/// matter, as all callers store them unsorted.
 #[inline(always)]
 fn scan_lanes(prng: &mut Prng, len: usize, t: usize, mut f: impl FnMut(&mut Prng)) {
     if len >= LANES * 1024 {
@@ -774,8 +775,8 @@ fn gen_pass_tradeoff<T: Cell, const DIM: usize, const DECIMATE: bool, const FULL
     let mut local = snapshot;
     let mut len = 0usize;
     if b <= elem_width {
-        // The top b bits depend only on the first element of a tuple, so most
-        // samples are rejected after computing a single output.
+        // Since the top b bits depend only on the first element of a tuple,
+        // most samples are rejected after computing a single output.
         scan_lanes(&mut local, stream_len, t, |p| {
             if let Some(x) = params.draw_keyed::<T, DIM, DECIMATE, FULL>(p, b, pass) {
                 *buf.get_mut(len)
@@ -836,7 +837,7 @@ pub fn test_null(points: usize, cells: f64, birthday_spacings: bool) -> Null {
 /// Returns the expected count (the mean of the null distribution) and the
 /// number of points, applying the defaults of each test.
 pub fn compute_lambda_and_points(args: &Args, cells: &BigUint) -> (f64, usize) {
-    // cells is (2ᵘ⁻ᵈ)ᵗ, so it takes decimation into account.
+    // Note that cells is (2ᵘ⁻ᵈ)ᵗ: it takes decimation into account.
     let effective_cells_f64 = cells.to_f64().unwrap();
 
     // With tradeoff, m is the memory per pass, and the number of points is
@@ -865,9 +866,10 @@ pub fn compute_lambda_and_points(args: &Args, cells: &BigUint) -> (f64, usize) {
         }
         test_null(points, effective_cells_f64, true)
     } else {
-        // By default, ⌊VARIANCE_MAXIMIZING_DENSITY · cells⌋ points split across
-        // the 2ᵇ passes, capped so that m · 2ᵇ fits a usize (an explicit, too
-        // large m fails the checked multiplication below).
+        // By default, we use ⌊VARIANCE_MAXIMIZING_DENSITY · cells⌋ points split
+        // across the 2ᵇ passes, and we cap their number to make m · 2ᵇ fit a
+        // usize (an explicit, too large m will fail the checked multiplication
+        // below).
         let m_cap = usize::MAX / pass_factor;
         let m_max_var =
             (VARIANCE_MAXIMIZING_DENSITY * effective_cells_f64 / pass_factor as f64).floor();
@@ -915,10 +917,10 @@ pub fn compute_lambda_and_points(args: &Args, cells: &BigUint) -> (f64, usize) {
 ///
 /// # Implementation Notes
 ///
-/// The specialization of the runner is chosen once per test: `DIM` is the
-/// dimension *t* if *t* ≤ 8, so that the draw loop can be unrolled, and zero
-/// otherwise; `DECIMATE` is true if *d* > 0; `FULL` is true if *u* = 64 and
-/// *s* = 0 (see [`cell_index`]).
+/// The specialization of the runner is chosen once per test. `DIM` is the
+/// dimension *t* if *t* ≤ 8 (in this case the draw loop can be unrolled), and
+/// zero otherwise; `DECIMATE` is true if *d* > 0; `FULL` is true if *u* = 64
+/// and *s* = 0 (see [`cell_index`]).
 ///
 /// [`cell_index`]: crate::cell::cell_index
 pub fn run_test<T: Cell>(args: &Args, points: usize, cells: &BigUint, lambda: f64) -> (u128, Null) {
@@ -977,8 +979,8 @@ pub fn run_test<T: Cell>(args: &Args, points: usize, cells: &BigUint, lambda: f6
         points,
         size_of::<T>() * 8,
         points >> tradeoff_b,
-        // In floating point, as the size in bytes might overflow a usize (in
-        // which case alloc_mmap will fail later).
+        // We compute in floating point because the size in bytes might overflow
+        // a usize (in which case alloc_mmap will fail later).
         buf_len as f64 * size_of::<T>() as f64 / 2.0f64.powi(30),
         headroom_suffix,
         mode_suffix
@@ -1021,8 +1023,9 @@ pub fn run_test<T: Cell>(args: &Args, points: usize, cells: &BigUint, lambda: f6
     let mut tot: u128 = 0;
     let mut null_sum = Null::ZERO;
     for _rep in 1..=args.reps {
-        // go!(DIM) expands the FULL/DECIMATE/mode matrix for one DIM literal;
-        // the outer match picks DIM (0 = runtime fallback).
+        // go!(DIM) expands the FULL/DECIMATE/mode matrix for one DIM literal,
+        // and the outer match picks DIM (0 means that the dimension is known
+        // only at run time).
         macro_rules! go {
             ($dim:literal) => {{
                 if args.birthday_spacings {
@@ -1149,14 +1152,14 @@ pub fn run_test<T: Cell>(args: &Args, points: usize, cells: &BigUint, lambda: f6
         };
 
         tot += c as u128;
-        // Condition the null distribution on the points actually kept, whose
+        // We condition the null distribution on the points actually kept, whose
         // number is random under decimation, to avoid overdispersion.
         let null_rep = test_null(used, effective_cells_f64, args.birthday_spacings);
         null_sum += null_rep;
         if args.pass.is_some() {
-            // With --pass, used is the number of points of one pass, so a
-            // p-value would be meaningless: main prints the count and the share
-            // of the null distribution.
+            // With --pass, used is the number of points of one pass, and a
+            // p-value would be meaningless: main will print the count and the
+            // share of the null distribution.
             if args.reps > 1 {
                 eprintln!("{c}\tcombined: {tot}");
             } else {
