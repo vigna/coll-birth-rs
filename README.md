@@ -83,8 +83,8 @@ or decimation mode it exceeds _m_ by a few percent (to account for the small
 balls-into-bins variations), and the excess is reported in the run header as a
 percentage after the memory figure; in plain mode it is exactly _m_. Moreover,
 the birthday-spacings test with a tradeoff keeps the points of an interval and
-the spacings of a class in two separate buffers, and thus it allocates about 2
-_m_ locations.
+the spacings of a class in two separate buffers, and thus it allocates
+about 2*m* locations.
 
 The driver generates points from the selected PRNG, then sorts the resulting
 cell indices and either counts collisions or measures the distribution of
