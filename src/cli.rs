@@ -23,12 +23,13 @@ pub struct Args {
     /// The dimension of the test; the cell count is (2ᵘ ⁻ ᵈ)ᵗ.​
     pub t: usize,
 
-    /// Number of memory locations: the number of points is m · 2ᵇ (approximate
-    /// when decimating), and the number of calls to the generator is t · m ·
-    /// (2ᵇ)² · 2ᵗᵈ (t · m · (2ᵇ)³ · 2ᵗᵈ for birthday spacings); by default, the
-    /// number of points is ⌊1.256431 · k⌋ for collisions on k cells and
-    /// ⌊k⁵ᐟ¹² / (2r)¹ᐟ³⌋ for birthday spacings with r repetitions (required
-    /// when decimating).​
+    /// Number of points kept in memory at a time (the birthday-spacings test
+    /// with a tradeoff keeps also as many spacings): the number of points of
+    /// the test is m · 2ᵇ (approximate when decimating), and the number of
+    /// calls to the generator is t · m · (2ᵇ)² · 2ᵗᵈ (t · m · (2ᵇ)³ · 2ᵗᵈ for
+    /// birthday spacings); by default, the number of points is ⌊1.256431 · k⌋
+    /// for collisions on k cells and ⌊k⁵ᐟ¹² / (2r)¹ᐟ³⌋ for birthday spacings
+    /// with r repetitions (required when decimating).​
     pub m: Option<usize>,
 
     /// Left-shift the PRNG output by this many bits before extracting cell indices.​

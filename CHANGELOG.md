@@ -1,5 +1,22 @@
 # Change Log
 
+## [0.3.6] - 2026-12-05
+
+### Improved
+
+- Without a tradeoff, the parallel birthday-spacings test computes spacings in
+  place, as the sequential one does, and it uses half the memory; on machines
+  with many cores the points are still sorted bucket by bucket.
+
+### Fixed
+
+- The header of a sequential birthday-spacings test with a tradeoff now reports
+  the memory of both its buffers, and not just that of the spacings of a class.
+
+- The documentation states that `m` is the number of points kept in memory at
+  a time, and that the birthday-spacings test with a tradeoff keeps also as
+  many spacings; sizes are given in binary units.
+
 ## [0.3.5] - 2026-12-04
 
 ### New

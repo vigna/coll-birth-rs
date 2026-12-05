@@ -195,6 +195,67 @@ impl Buckets {
             })
             .collect()
     }
+
+    /// Returns the position in the buffer of the first point of bucket `g`, or
+    /// [`None`] if the bucket is empty.
+    pub(crate) fn first_slot(&self, g: usize) -> Option<usize> {
+        self.starts
+            .iter()
+            .enumerate()
+            .find(|(_, s)| s[g + 1] > s[g])
+            .map(|(c, s)| c * self.chunk_len + s[g])
+    }
+
+    /// Like [`for_each_sorted`], but after each call the content of `s` is
+    /// copied back into the positions of the bucket in `v`, in order of
+    /// position.
+    ///
+    /// In this way, `f` can replace the points of a bucket in place. Note that
+    /// `s[0]` ends up in the position returned by [`first_slot`].
+    ///
+    /// [`for_each_sorted`]: Buckets::for_each_sorted
+    /// [`first_slot`]: Buckets::first_slot
+    pub(crate) fn for_each_sorted_mut<T: Cell, R: Send>(
+        &self,
+        v: &mut [T],
+        f: impl Fn(usize, &mut [T]) -> R + Sync,
+    ) -> Vec<R> {
+        // The pieces of each bucket, one for each chunk containing some of its
+        // points. They are disjoint, and thus buckets can be written in
+        // parallel.
+        let mut pieces: Vec<Vec<&mut [T]>> = (0..self.num_buckets)
+            .map(|_| Vec::with_capacity(self.starts.len()))
+            .collect();
+        for (chunk, s) in v.chunks_mut(self.chunk_len).zip(self.starts.iter()) {
+            let mut rest = chunk;
+            for (g, bucket) in pieces.iter_mut().enumerate() {
+                let (piece, tail) = std::mem::take(&mut rest).split_at_mut(s[g + 1] - s[g]);
+                if !piece.is_empty() {
+                    bucket.push(piece);
+                }
+                rest = tail;
+            }
+        }
+        pieces
+            .into_par_iter()
+            .enumerate()
+            .map_init(Vec::<T>::new, |scratch, (g, mut bucket)| {
+                scratch.clear();
+                for piece in bucket.iter() {
+                    scratch.extend_from_slice(piece);
+                }
+                scratch.sort_unstable();
+                let result = f(g, scratch);
+                let mut rest: &[T] = scratch;
+                for piece in bucket.iter_mut() {
+                    let (head, tail) = rest.split_at(piece.len());
+                    piece.copy_from_slice(head);
+                    rest = tail;
+                }
+                result
+            })
+            .collect()
+    }
 }
 
 /// Returns the number of collisions (points minus distinct points) of `v`,
@@ -360,6 +421,42 @@ mod tests {
         });
         let concatenated: Vec<u128> = parts.into_iter().flatten().collect();
         assert_eq!(concatenated, sorted);
+    }
+
+    // for_each_sorted_mut must write back what the closure leaves in each
+    // bucket, starting from the first slot of the bucket.
+    #[test]
+    fn test_for_each_sorted_mut() {
+        let mut x = 0x9e3779b97f4a7c15u64;
+        let n = 200_000;
+        let (shift, k) = (20, 8);
+        let mut v: Vec<u64> = (0..n).map(|_| xorshift(&mut x) & 0xfffffff).collect();
+        let mut expected = v.clone();
+        expected.sort_unstable();
+        let buckets = partition(&mut v, shift, k);
+        // Each bucket is replaced by its points sorted in decreasing order.
+        let lens = buckets.for_each_sorted_mut(&mut v, |_, s| {
+            s.reverse();
+            s.len()
+        });
+        assert_eq!(lens.iter().sum::<usize>(), n);
+        let mask = (1usize << k) - 1;
+        for (g, &len) in lens.iter().enumerate() {
+            // The largest point of the bucket is in its first slot.
+            if let Some(slot) = buckets.first_slot(g) {
+                let max = *expected
+                    .iter()
+                    .filter(|&&y| digit(y, shift, mask) == g)
+                    .max()
+                    .unwrap();
+                assert_eq!(v[slot], max, "bucket {g}");
+            } else {
+                assert_eq!(len, 0, "bucket {g}");
+            }
+        }
+        // The points are the same.
+        v.sort_unstable();
+        assert_eq!(v, expected);
     }
 
     // Concurrent appends must store all the elements.

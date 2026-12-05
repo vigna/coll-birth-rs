@@ -937,10 +937,17 @@ pub fn run_test<T: Cell>(args: &Args, points: usize, cells: &BigUint, lambda: f6
     let scan_len = scan_samples(points, args.t, d);
     // The birthday tradeoff uses this buffer for the spacings of a class, and
     // allocates internally a buffer for the points of an interval.
-    let buf_len = if args.birthday_spacings && tradeoff_b > 0 {
+    let two_buffers = args.birthday_spacings && tradeoff_b > 0;
+    let buf_len = if two_buffers {
         buffer_size(points, tradeoff_b)
     } else {
         buffer_size(scan_len, partition_bits)
+    };
+    // The number of elements in memory, which the header reports.
+    let live_elems = if two_buffers {
+        buf_len + buffer_size(scan_len, partition_bits)
+    } else {
+        buf_len
     };
 
     let output_type = bits_read_desc(args.s);
@@ -950,10 +957,11 @@ pub fn run_test<T: Cell>(args: &Args, points: usize, cells: &BigUint, lambda: f6
         "collision"
     };
 
-    // One buffer holds one bin of the sample scan.
+    // Each buffer holds one bin of the sample scan.
+    let num_buffers = if two_buffers { 2.0 } else { 1.0 };
     let headroom_suffix = headroom_desc(
-        buf_len,
-        (scan_len as f64) / 2.0f64.powi(partition_bits as i32),
+        live_elems,
+        num_buffers * (scan_len as f64) / 2.0f64.powi(partition_bits as i32),
         partition_bits,
     );
 
@@ -981,7 +989,7 @@ pub fn run_test<T: Cell>(args: &Args, points: usize, cells: &BigUint, lambda: f6
         points >> tradeoff_b,
         // We compute in floating point because the size in bytes might overflow
         // a usize (in which case alloc_mmap will fail later).
-        buf_len as f64 * size_of::<T>() as f64 / 2.0f64.powi(30),
+        live_elems as f64 * size_of::<T>() as f64 / 2.0f64.powi(30),
         headroom_suffix,
         mode_suffix
     );

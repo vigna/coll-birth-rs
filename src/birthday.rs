@@ -118,17 +118,70 @@ pub(crate) fn compute_spacings<T: Cell>(v: &mut [T], cells: &BigUint) {
 
     // The first element is still the minimum, and we replace it with the
     // wrap-around spacing.
-    if global_min == global_max {
-        v[0] = T::from_u64(1);
-    } else {
-        // min + (cells - 1 - max) + 1: every intermediate fits, since min < max.
-        let cells_m1 = T::from_u128(
-            (cells - BigUint::from(1u8))
-                .to_u128()
-                .expect("there are at most 2¹²⁸ cells"),
-        );
-        v[0] += cells_m1 - global_max;
-        v[0] += T::from_u64(1);
+    v[0] = wrap_around(global_min, global_max, cells);
+}
+
+/// Returns the wrap-around spacing `cells` − `max` + `min`, or one if `min` =
+/// `max` (see [`compute_spacings`]).
+fn wrap_around<T: Cell>(min: T, max: T, cells: &BigUint) -> T {
+    if min == max {
+        return T::from_u64(1);
+    }
+    // min + (cells - 1 - max) + 1: every intermediate fits, since min < max.
+    let cells_m1 = T::from_u128(
+        (cells - BigUint::from(1u8))
+            .to_u128()
+            .expect("there are at most 2¹²⁸ cells"),
+    );
+    let mut wrap = min;
+    wrap += cells_m1 - max;
+    wrap += T::from_u64(1);
+    wrap
+}
+
+/// Replaces in parallel the points of a slice partitioned into buckets with
+/// their spacings, in no particular order.
+///
+/// `v` must have been partitioned by [`buckets::partition`] using the top bits
+/// of the cell index, which makes buckets ranges of values. The result is a
+/// permutation of that of [`compute_spacings`] on the sorted points, but the
+/// points are never sorted as a whole.
+pub(crate) fn compute_spacings_bucketed<T: Cell>(
+    bk: &buckets::Buckets,
+    v: &mut [T],
+    cells: &BigUint,
+) {
+    // Each bucket replaces its points, except for the first one, with their
+    // spacings, and returns its extremes.
+    let extremes = bk.for_each_sorted_mut(v, |_, s| {
+        let (&first, &last) = (s.first()?, s.last()?);
+        for i in (1..s.len()).rev() {
+            let prev = s[i - 1];
+            s[i] -= prev;
+        }
+        Some((first, last))
+    });
+    // The first slot of each nonempty bucket still contains the minimum of
+    // the bucket: we replace it with its spacing, which follows the maximum
+    // of the previous nonempty bucket. The spacing of the global minimum is
+    // the wrap-around one.
+    let mut prev: Option<T> = None;
+    let mut global_min: Option<(usize, T)> = None;
+    for (g, extremes) in extremes.into_iter().enumerate() {
+        let Some((first, last)) = extremes else {
+            continue;
+        };
+        let slot = bk
+            .first_slot(g)
+            .expect("a nonempty bucket has a first slot");
+        match prev {
+            Some(prev) => v[slot] = first - prev,
+            None => global_min = Some((slot, first)),
+        }
+        prev = Some(last);
+    }
+    if let (Some((slot, min)), Some(max)) = (global_min, prev) {
+        v[slot] = wrap_around(min, max, cells);
     }
 }
 
@@ -362,7 +415,8 @@ pub fn run_birthday_tradeoff<T: Cell, const DIM: usize, const DECIMATE: bool, co
 /// - At the outer (counting) level, the spacings of the current class are
 ///   copied in parallel into a buffer; the buffer is then sorted and scanned to
 ///   count collisions. If *b* = 0, there is a single interval and a single
-///   class.
+///   class: in this case the spacings are computed in place, as in
+///   [`run_birthday`], and there is no second buffer.
 ///
 /// The result is the same as that of [`run_birthday_tradeoff`] (or
 /// [`run_birthday`] if *b* = 0) for every number of threads and repetitions.
@@ -418,9 +472,14 @@ pub fn run_birthday_parallel<T: Cell>(
     let interval_cap: usize = caps.iter().sum();
     // The class buffer accumulates the spacings of a class over all intervals.
     // Under decimation their number is random, with mean points, and the buffer
-    // needs the full t · d + b headroom (note that buffer_size(points, b)
-    // provides none if b = 0).
-    let class_cap = buffer_size(scan_total, partition_bits).max(1);
+    // needs the full t · d + b headroom. Without tradeoff there is a single
+    // interval and a single class: we compute the spacings in place, as
+    // run_birthday does, and there is no class buffer.
+    let class_cap = if b == 0 {
+        0
+    } else {
+        buffer_size(scan_total, partition_bits).max(1)
+    };
 
     let params = GridParams {
         u: args.u,
@@ -451,10 +510,12 @@ pub fn run_birthday_parallel<T: Cell>(
     let live_elems: usize = interval_cap + class_cap;
 
     // Each buffer holds one bin of the scan (the points of an interval, or the
-    // spacings of a class), hence the nominal load is twice the bin mean.
+    // spacings of a class), hence with a tradeoff the nominal load is twice the
+    // bin mean.
+    let num_buffers = if b == 0 { 1.0 } else { 2.0 };
     let headroom_suffix = headroom_desc(
         live_elems,
-        2.0 * (scan_total as f64) / 2.0f64.powi(partition_bits as i32),
+        num_buffers * (scan_total as f64) / 2.0f64.powi(partition_bits as i32),
         partition_bits,
     );
     eprintln!(
@@ -484,7 +545,7 @@ pub fn run_birthday_parallel<T: Cell>(
 
     for rep in 1..=args.reps {
         let mut interval_buf = alloc_mmap::<T>(interval_cap);
-        let mut class_buf = alloc_mmap::<T>(class_cap);
+        let mut class_buf = (b > 0).then(|| alloc_mmap::<T>(class_cap));
 
         // Per-thread orbit starts for the scan sub-ranges, reused for every interval.
         let snapshots = partition.rep_snapshots(rep);
@@ -509,10 +570,90 @@ pub fn run_birthday_parallel<T: Cell>(
         // The nominal null distribution of a class, for the progress p-values
         // (the final p-value is conditioned on the number of points kept).
         let null_class = test_null(points, cells_f64, true) / num_passes as f64;
+        // Reports a class, given its time, the number of its spacings and of
+        // its collisions, and the number of collisions of the classes run so
+        // far.
+        let report_class = |j: u64,
+                            elapsed: f64,
+                            class_len: usize,
+                            class_coll: usize,
+                            rep_coll: usize| {
+            let classes_done = (j - pass_lo + 1) as f64;
+            let class_p = format_p_value(p_value(class_coll as f64, null_class), args.pretty_p);
+            if multi_pass {
+                eprintln!(
+                    "  Class {}/{} done: [{elapsed:.3}s], {class_len} spacings, {class_coll} collisions, p={class_p}; combined: {rep_coll} collisions, p={}",
+                    j + 1,
+                    num_passes,
+                    format_p_value(
+                        p_value(rep_coll as f64, classes_done * null_class),
+                        args.pretty_p
+                    ),
+                );
+            } else {
+                eprintln!(
+                    "  Class {}/{} done: [{elapsed:.3}s], {class_len} spacings, {class_coll} collisions, p={class_p}",
+                    j + 1,
+                    num_passes,
+                );
+            }
+        };
 
         for j in pass_lo..pass_hi {
+            let Some(class_buf) = class_buf.as_mut() else {
+                // Without tradeoff there is a single interval and a single
+                // class: we compute the spacings in place, as run_birthday
+                // does.
+                let mut isw = Stopwatch::new();
+                eprint!("  Class 1/1, interval 1/1: gen...");
+                let unit: &mut [T] = bytemuck::try_cast_slice_mut(&mut interval_buf).expect(
+                    "a mapped buffer is aligned, and its size is a multiple of that of a cell",
+                );
+                let total = gen_unit_contiguous::<T>(
+                    unit, &caps, &snapshots, &params, &chunk, 0, 0, decimating, full,
+                );
+                rep_points += total;
+                let spacings: &mut [T] = &mut unit[..total];
+                eprint!("[{:.3}s] ", isw.lap());
+                // If buckets pay off, each bucket is sorted and replaced by its
+                // spacings on its own (see compute_spacings_bucketed);
+                // otherwise, we sort the points as a whole.
+                let k = buckets::digit_bits(total, cell_bits);
+                if k > 0 {
+                    eprint!("partition...");
+                }
+                let bk = (k > 0)
+                    .then(|| buckets::partition(spacings, cell_bits - k, k))
+                    .filter(|bk| bk.balanced(total));
+                if let Some(bk) = bk {
+                    eprint!("[{:.3}s] sort+spacings...", isw.lap());
+                    compute_spacings_bucketed(&bk, spacings, cells);
+                } else {
+                    if k > 0 {
+                        eprint!("[{:.3}s] sort...", isw.lap());
+                    } else {
+                        eprint!("sort...");
+                    }
+                    T::sort_mt(spacings);
+                    eprint!("[{:.3}s] spacings...", isw.lap());
+                    compute_spacings(spacings, cells);
+                }
+                eprintln!("[{:.3}s], {total} points", isw.lap());
+
+                let mut csw = Stopwatch::new();
+                eprint!("  Class 1/1, spacings: ");
+                // Only equalities matter: we thus bucket spacings by their
+                // lowest bits, which are close to uniform, while the top bits
+                // are not, as spacings cluster near zero.
+                let k = buckets::digit_bits(total, cell_bits);
+                let class_coll = buckets::count_collisions(spacings, 0, k, Some(&mut csw));
+                eprintln!("[{:.3}s]", csw.lap());
+                rep_coll += class_coll;
+                report_class(j, class_sw.lap(), total, class_coll, rep_coll);
+                continue;
+            };
             let class_target = T::from_u64(j);
-            let class: &mut [T] = bytemuck::try_cast_slice_mut(&mut class_buf)
+            let class: &mut [T] = bytemuck::try_cast_slice_mut(class_buf)
                 .expect("a mapped buffer is aligned, and its size is a multiple of that of a cell");
             let mut class_len = 0usize;
             let mut prev_max: Option<T> = None;
@@ -715,26 +856,7 @@ pub fn run_birthday_parallel<T: Cell>(
                 buckets::count_collisions(&mut class[..class_len], b, k, Some(&mut csw));
             eprintln!("[{:.3}s]", csw.lap());
             rep_coll += class_coll;
-            let classes_done = (j - pass_lo + 1) as f64;
-            let elapsed = class_sw.lap();
-            let class_p = format_p_value(p_value(class_coll as f64, null_class), args.pretty_p);
-            if multi_pass {
-                eprintln!(
-                    "  Class {}/{} done: [{elapsed:.3}s], {class_len} spacings, {class_coll} collisions, p={class_p}; combined: {rep_coll} collisions, p={}",
-                    j + 1,
-                    num_passes,
-                    format_p_value(
-                        p_value(rep_coll as f64, classes_done * null_class),
-                        args.pretty_p
-                    ),
-                );
-            } else {
-                eprintln!(
-                    "  Class {}/{} done: [{elapsed:.3}s], {class_len} spacings, {class_coll} collisions, p={class_p}",
-                    j + 1,
-                    num_passes,
-                );
-            }
+            report_class(j, class_sw.lap(), class_len, class_coll, rep_coll);
         }
 
         tot += rep_coll as u128;
@@ -796,5 +918,61 @@ mod spacing_tests {
         compute_spacings(&mut v, &cells);
         v.sort_unstable();
         assert_eq!(count_adjacent_equals(&v), 2);
+    }
+
+    // The spacings computed bucket by bucket must be a permutation of those
+    // computed after sorting the points, also with repeated points, with empty
+    // buckets, with 2⁶⁴ cells in u64 storage, and when all points coincide.
+    #[test]
+    fn test_bucketed_spacings_match_sorted() {
+        let mut x = 0x9e3779b97f4a7c15u64;
+        let mut next = move || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x
+        };
+        let k = 8;
+        // (bits of a cell index, points, whether only two buckets are used)
+        for (bits, n, sparse) in [
+            (40usize, 300_000usize, false),
+            (24, 300_000, false),
+            (64, 300_000, false),
+            (40, 100_000, true),
+            (64, 1000, true),
+        ] {
+            let cells = BigUint::from(1u8) << bits;
+            let mask = u64::MAX >> (64 - bits);
+            let mut v: Vec<u64> = (0..n)
+                .map(|_| {
+                    let y = next() & mask;
+                    if sparse {
+                        // Only the buckets 5 and 200 contain points.
+                        let low = y & (mask >> k);
+                        let g = if y >> (bits - 1) == 0 { 5 } else { 200 };
+                        (g << (bits - k)) | low
+                    } else {
+                        y
+                    }
+                })
+                .collect();
+            let mut expected = v.clone();
+            expected.sort_unstable();
+            compute_spacings(&mut expected, &cells);
+            expected.sort_unstable();
+            let bk = buckets::partition(&mut v, bits - k, k);
+            compute_spacings_bucketed(&bk, &mut v, &cells);
+            v.sort_unstable();
+            assert_eq!(v, expected, "{bits} bits, {n} points, sparse: {sparse}");
+        }
+
+        let cells = BigUint::from(1u8) << 64;
+        let mut v = vec![u64::MAX - 7; 5000];
+        let bk = buckets::partition(&mut v, 64 - k, k);
+        compute_spacings_bucketed(&bk, &mut v, &cells);
+        v.sort_unstable();
+        let mut expected = vec![0u64; 5000];
+        expected[4999] = 1;
+        assert_eq!(v, expected, "coinciding points");
     }
 }

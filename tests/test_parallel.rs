@@ -231,7 +231,7 @@ fn test_faithful_birthday_plain_matches_sequential() {
 }
 
 // Same, with decimation. With this seed 40196 > 40000 points are kept, and the
-// class buffer needs headroom even if b = 0.
+// buffer needs headroom even if b = 0.
 //
 // The 32-bit LCGs are excluded because their low bits are grossly non-uniform
 // (bit i has period 2ⁱ⁺¹), and decimation keys on low bits: the class buffer

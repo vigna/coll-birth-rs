@@ -60,8 +60,9 @@ as spacings cluster near zero. As a result, the birthday-spacings test runs
 (2*ᵇ*)² passes.
 
 For simplicity of interaction with the tool, the main parameter to the tests is
-_m_, the number of memory locations, which, depending on _t_ · (_u_ − _d_), will
-be [`u32`], [`u64`], or [`u128`]; the number is approximate because tradeoff and
+_m_, the number of points kept in memory at the same time; each point takes a
+memory location that, depending on _t_ · (_u_ − _d_), will be a [`u32`], a
+[`u64`], or a [`u128`]. The number is approximate because tradeoff and
 decimation add a little headroom, detailed at the end of this list.
 
 The counts below, derived from _m_, are exact, except that decimation (which
@@ -81,9 +82,9 @@ Note that the memory actually _allocated_ is a different quantity. In tradeoff
 or decimation mode it exceeds _m_ by a few percent (to account for the small
 balls-into-bins variations), and the excess is reported in the run header as a
 percentage after the memory figure; in plain mode it is exactly _m_. Moreover,
-when the birthday-spacings test uses a tradeoff or `-P` it keeps the points of
-an interval and the spacings of a class in two separate buffers, and thus it
-allocates about 2 _m_ locations.
+the birthday-spacings test with a tradeoff keeps the points of an interval and
+the spacings of a class in two separate buffers, and thus it allocates about 2
+_m_ locations.
 
 The driver generates points from the selected PRNG, then sorts the resulting
 cell indices and either counts collisions or measures the distribution of
@@ -434,14 +435,15 @@ the test in a naïve way would require about 1.9 TiB of RAM.
 *x*ₙ₋₁₀ − *x*ₙ₋₂₄ − *c*ₙ₋₁ < 0, and 0 otherwise, with a decimation: from each
 block of *p* outputs, only the first 24 are kept, where *p* is determined by the
 _luxury level_. It is, again, a linear congruential generator in disguise, with
-multiplier 2⁻²⁴ and modulus 2⁵⁷⁶ − 2²⁴⁰ + 1. Thus, linear relations with small
-coefficients among its outputs exist at every level: decimation does not remove
-them, but it hides those involving discarded outputs. The ones that are left are
-longer and have larger coefficients, but they can still be found by lattice
-reduction, and the search is helped by the fact that *z*²⁴ − *z*¹⁴ + 1 is a
-polynomial in *z*², which implies that there are relations with small
-coefficients among outputs of the same parity. Relations with the following
-weights and largest coefficients exist among kept outputs:
+modulus 2⁵⁷⁶ − 2²⁴⁰ + 1 and multiplier 2⁻²⁴ (i.e., the modular inverse of 2²⁴).
+Thus, linear relations with small coefficients among its outputs exist at every
+level: decimation does not remove them, but it hides those involving discarded
+outputs. The ones that are left are longer and have larger coefficients, but
+they can still be found by lattice reduction, and the search is helped by the
+fact that *z*²⁴ − *z*¹⁴ + 1 is a polynomial in *z*², which implies that there
+are relations with small coefficients among outputs of the same parity.
+Relations with the following weights and largest coefficients exist among kept
+outputs:
 
 | Level |   *p* | Weight | Largest coefficient |
 |------:|------:|-------:|--------------------:|
@@ -502,7 +504,8 @@ than 128 bits of cell index.
 # Acknowledgments
 
 I would like to thank [Alexey Voskov] for a [very interesting discussion] that
-stimulated me to investigate space-time tradeoffs and publish this crate.
+stimulated me to investigate space-time tradeoffs and publish this crate, and
+[Reiner Pope] for a fruitful discussion about [WyRand].
 
 [Large-scale collision and birthday-spacings tests for pseudorandom number generators by space/time tradeoffs]: https://vigna.di.unimi.it/papers.php#VigLSCBSTPNGSTT
 [`cdflib`]: https://crates.io/crates/cdflib
@@ -539,4 +542,5 @@ stimulated me to investigate space-time tradeoffs and publish this crate.
 [_space-time tradeoffs_]: https://doi.org/10.1137/0220017
 [TestU01]: https://doi.org/10.1145/1268776.1268777
 [Alexey Voskov]: https://github.com/alvoskov
+[Reiner Pope]: https://github.com/reinerp
 [report similar considerations]: https://doi.org/10.1137/S1064827598349033
