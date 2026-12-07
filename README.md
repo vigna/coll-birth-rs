@@ -179,12 +179,12 @@ Transparent huge pages: always [madvise] never
 Seed: 0x0000000000000000
 Running a 1-dimensional collision test using 20 parallel generators (jump-ahead) on the upper 64 bits of the full 64-bit output (32000000000 points, 64-bit cells, 8000000000 memory locations, 59.807 GiB RAM (+0.34%), tradeoff on 2 top bits over 4 passes)
 u: 64 t: 1 cells: 18446744073709551616 expected collisions: 27.755575598712134
-Pass 1/4: gen...[7.817s] sort...[23.403s] count...[1.048s], 7999983191 points, 0 collisions, p=0.9990306305409877; combined: 7999983191 points, 0 collisions, p=0.9990306305409877
-Pass 2/4: gen...[7.826s] sort...[21.457s] count...[1.050s], 7999927485 points, 0 collisions, p=0.9990305368624458; combined: 15999910676 points, 0 collisions, p=1 − 9.39767956526281e-7
-Pass 3/4: gen...[7.812s] sort...[22.166s] count...[1.048s], 8000029665 points, 0 collisions, p=0.999030708688019; combined: 23999940341 points, 0 collisions, p=1 − 9.109089151127042e-10
-Pass 4/4: gen...[7.974s] sort...[22.127s] count...[1.050s], 8000059659 points, 0 collisions, p=0.9990307591204716; combined: 32000000000 points, 0 collisions, p=1 − 8.828901577425957e-13
+Pass 1/4: gen...[7.821s] sort...[23.389s] count...[1.048s], 7999983191 points, 0 collisions, p=0.9990306305409877; combined: 7999983191 points, 0 collisions, p=0.9990306305409877
+Pass 2/4: gen...[7.804s] sort...[21.385s] count...[1.048s], 7999927485 points, 0 collisions, p=0.9990305368624458; combined: 15999910676 points, 0 collisions, p=1 − 9.39767956526281e-7
+Pass 3/4: gen...[7.801s] sort...[22.010s] count...[1.047s], 8000029665 points, 0 collisions, p=0.999030708688019; combined: 23999940341 points, 0 collisions, p=1 − 9.109089151127042e-10
+Pass 4/4: gen...[7.805s] sort...[22.035s] count...[1.048s], 8000059659 points, 0 collisions, p=0.9990307591204716; combined: 32000000000 points, 0 collisions, p=1 − 8.828901577425957e-13
 0	p=1 − 8.828901577425957e-13
-Test completed in 126.49 seconds
+Test completed in 125.96 seconds
 0	p=1 − 8.828901577425957e-13
 ```
 
@@ -208,9 +208,9 @@ Transparent huge pages: always [madvise] never
 Seed: 0x0000000000000000
 Running a 1-dimensional collision test using 20 parallel generators (jump-ahead) on the upper 64 bits of the full 64-bit output (8000000000 points, 64-bit cells, 8000000000 memory locations, 59.807 GiB RAM (+0.34%), decimating 4 bits per dimension (~2⁴ candidate samples per kept sample))
 u: 64 t: 1 cells: 1152921504606846976 expected collisions: 27.755575547961804 (effective cells after decimation: 2⁶⁰)
-Pass 1/1: gen...[15.241s] sort...[23.389s] count...[1.049s], 7999985821 points, 0 collisions, p=1 − 8.829770712901635e-13
+Pass 1/1: gen...[15.165s] sort...[23.472s] count...[1.048s], 7999985821 points, 0 collisions, p=1 − 8.829770712901635e-13
 0	p=1 − 8.829770712901635e-13
-Test completed in 41.39 seconds
+Test completed in 41.40 seconds
 0	p=1 − 8.829770712901635e-13
 ```
 
@@ -228,14 +228,14 @@ Transparent huge pages: always [madvise] never
 Seed: 0x0000000000000000
 Running a 1-dimensional collision test using 20 parallel generators (jump-ahead) on the upper 64 bits of the full 64-bit output (8000000000 points, 64-bit cells, 8000000000 memory locations, 59.605 GiB RAM)
 u: 64 t: 1 cells: 18446744073709551616 expected collisions: 1.7347234755091947
-Pass 1/1: gen...[1.580s] sort...[23.329s] count...[1.049s], 8000000000 points, 0 collisions, p=0.8235510139931854
+Pass 1/1: gen...[1.583s] sort...[23.321s] count...[1.048s], 8000000000 points, 0 collisions, p=0.8235510139931854
 0	p=0.8235510139931854	combined: 0	p=0.8235510139931854
-Pass 1/1: gen...[1.602s] sort...[23.339s] count...[1.049s], 8000000000 points, 0 collisions, p=0.8235510139931854
+Pass 1/1: gen...[1.591s] sort...[23.477s] count...[1.048s], 8000000000 points, 0 collisions, p=0.8235510139931854
 0	p=0.8235510139931854	combined: 0	p=0.968865755337167
 [...]
-Pass 1/1: gen...[1.579s] sort...[23.432s] count...[1.049s], 8000000000 points, 0 collisions, p=0.8235510139931854
+Pass 1/1: gen...[1.580s] sort...[23.279s] count...[1.051s], 8000000000 points, 0 collisions, p=0.8235510139931854
 0	p=0.8235510139931854	combined: 0	p=1 − 8.828901494125378e-13
-Test completed in 444.22 seconds
+Test completed in 444.07 seconds
 0	p=1 − 8.828901494125378e-13
 ```
 
@@ -333,12 +333,12 @@ Transparent huge pages: always [madvise] never
 Seed: 0x0000000000000000
 Running a 1-dimensional collision test using 20 parallel generators (jump-ahead) on the upper 64 bits of the full 64-bit output (64000000000 points, 64-bit cells, 8000000000 memory locations, 59.807 GiB RAM (+0.34%), tradeoff on 3 top bits over 8 passes)
 u: 64 t: 1 cells: 18446744073709551616 expected collisions: 111.0223023323856
-Pass 1/8: gen...[7.542s] sort...[23.430s] count...[1.052s], 8000083095 points, 28 collisions, p=0.0005575160148976676; combined: 8000083095 points, 28 collisions, p=0.0005575160148976676
-Pass 2/8: gen...[7.374s] sort...[21.403s] count...[1.049s], 8000011384 points, 20 collisions, p=0.07162240780462378; combined: 16000094479 points, 48 collisions, p=0.0003042040178853015
+Pass 1/8: gen...[7.636s] sort...[23.332s] count...[1.047s], 8000083095 points, 28 collisions, p=0.0005575160148976676; combined: 8000083095 points, 28 collisions, p=0.0005575160148976676
+Pass 2/8: gen...[7.359s] sort...[21.402s] count...[1.047s], 8000011384 points, 20 collisions, p=0.07162240780462378; combined: 16000094479 points, 48 collisions, p=0.0003042040178853015
 [...]
-Pass 8/8: gen...[7.375s] sort...[22.768s] count...[1.048s], 8000119446 points, 22 collisions, p=0.026591939215130665; combined: 64000000000 points, 222 collisions, p=1.2959913978087028e-20
+Pass 8/8: gen...[7.368s] sort...[22.753s] count...[1.052s], 8000119446 points, 22 collisions, p=0.026591939215130665; combined: 64000000000 points, 222 collisions, p=1.2959913978087028e-20
 222	p=1.2959913978087028e-20
-Test completed in 249.69 seconds
+Test completed in 249.28 seconds
 222	p=1.2959913978087028e-20
 ```
 
@@ -369,12 +369,12 @@ Transparent huge pages: always [madvise] never
 Seed: 0x0000000000000000
 Running a 2-dimensional collision test using 20 parallel generators (jump-ahead) on the upper 32 bits of the full 64-bit output (64000000000 points, 64-bit cells, 8000000000 memory locations, 59.807 GiB RAM (+0.34%), tradeoff on 3 top bits over 8 passes)
 u: 32 t: 2 cells: 18446744073709551616 expected collisions: 111.0223023323856
-Pass 1/8: gen...[8.379s] sort...[23.481s] count...[1.048s], 8000076053 points, 3 collisions, p=0.9994770836776423; combined: 8000076053 points, 3 collisions, p=0.9994770836776423
-Pass 2/8: gen...[8.571s] sort...[21.464s] count...[1.050s], 8000194725 points, 4 collisions, p=0.9980257653489827; combined: 16000270778 points, 7 collisions, p=1 − 2.9280185095831245e-6
+Pass 1/8: gen...[8.438s] sort...[23.491s] count...[1.048s], 8000076053 points, 3 collisions, p=0.9994770836776423; combined: 8000076053 points, 3 collisions, p=0.9994770836776423
+Pass 2/8: gen...[8.563s] sort...[21.449s] count...[1.047s], 8000194725 points, 4 collisions, p=0.9980257653489827; combined: 16000270778 points, 7 collisions, p=1 − 2.9280185095831245e-6
 [...]
-Pass 8/8: gen...[8.373s] sort...[22.774s] count...[1.048s], 8000186794 points, 2 collisions, p=0.9998955967799726; combined: 64000000000 points, 16 collisions, p=1 − 1.804698905648335e-29
+Pass 8/8: gen...[8.351s] sort...[22.729s] count...[1.049s], 8000186794 points, 2 collisions, p=0.9998955967799726; combined: 64000000000 points, 16 collisions, p=1 − 1.804698905648335e-29
 16	p=1 − 1.804698905648335e-29
-Test completed in 258.05 seconds
+Test completed in 257.45 seconds
 16	p=1 − 1.804698905648335e-29
 ```
 
