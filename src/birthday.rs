@@ -17,8 +17,8 @@ use crate::cell::Cell;
 use crate::cli::Args;
 use crate::common::{
     GridParams, OrbitPartition, alloc_mmap, bin_overflow, bits_read_desc, buffer_size,
-    count_adjacent_equals, decimation_desc, gen_unit_contiguous, generation_desc, headroom_desc,
-    join_mode_parts, scan_samples, test_null,
+    count_adjacent_equals, decimation_desc, effective_cells_suffix, gen_unit_contiguous,
+    generation_desc, headroom_desc, join_mode_parts, scan_samples, test_null,
 };
 use crate::prng::Prng;
 use crate::stats::{Null, format_p_value, p_value};
@@ -31,18 +31,43 @@ use crate::util::{Stopwatch, parallelism};
 /// points, as in [`run_collision_decimate`]. The parallel counterpart is
 /// [`run_birthday_parallel`].
 ///
+/// The progress lines are those of a tradeoff with a single interval and a
+/// single class, as printed by [`run_birthday_tradeoff`] and
+/// [`run_birthday_parallel`]; their *p*-value is formatted as if `--pretty-p`
+/// were not given ([`run_test`] honors the option).
+///
 /// Returns the number of collisions among spacings and the number of points
 /// actually kept.
 ///
 /// [`run_collision_decimate`]: crate::collision::run_collision_decimate
+/// [`run_test`]: crate::common::run_test
 pub fn run_birthday<T: Cell, const DIM: usize, const DECIMATE: bool, const FULL: bool>(
     prng: &mut Prng,
     params: &GridParams,
     buf: &mut [T],
     points: usize,
 ) -> (usize, usize) {
+    run_birthday_plain::<T, DIM, DECIMATE, FULL>(prng, params, buf, points, false)
+}
+
+/// Runs a birthday-spacings test as [`run_birthday`], printing *p*-values
+/// close to 1 in the form 1 − ε if `pretty_p` is true.
+pub(crate) fn run_birthday_plain<
+    T: Cell,
+    const DIM: usize,
+    const DECIMATE: bool,
+    const FULL: bool,
+>(
+    prng: &mut Prng,
+    params: &GridParams,
+    buf: &mut [T],
+    points: usize,
+    pretty_p: bool,
+) -> (usize, usize) {
+    // Times the class (here, the whole repetition).
+    let mut class_sw = Stopwatch::new();
     let mut sw = Stopwatch::new();
-    eprint!("Generating points...");
+    eprint!("  Class 1/1, interval 1/1: gen...");
     let len = if DECIMATE {
         let scan_len = scan_samples(points, params.t, params.d);
         let mut len = 0usize;
@@ -62,19 +87,29 @@ pub fn run_birthday<T: Cell, const DIM: usize, const DECIMATE: bool, const FULL:
     };
     let pts = &mut buf[..len];
 
-    eprint!("[{:.3}s] sorting...", sw.lap());
+    eprint!("[{:.3}s] sort...", sw.lap());
     T::sort_mt(pts);
 
-    eprint!("[{:.3}s] computing deltas...", sw.lap());
+    eprint!("[{:.3}s] spacings...", sw.lap());
     compute_spacings(pts, params.cells);
+    eprintln!("[{:.3}s], {len} points", sw.lap());
 
-    eprint!("[{:.3}s] sorting deltas...", sw.lap());
+    let mut csw = Stopwatch::new();
+    eprint!("  Class 1/1, spacings: sort...");
     T::sort_mt(pts);
 
-    eprint!("[{:.3}s] counting collisions...", sw.lap());
+    eprint!("[{:.3}s] count...", csw.lap());
     let c = count_adjacent_equals(pts);
+    eprintln!("[{:.3}s]", csw.lap());
 
-    eprintln!("[{:.3}s] {len} points done.", sw.lap());
+    // The nominal null distribution, as in run_birthday_parallel (the final
+    // p-value is conditioned on the number of points kept).
+    let null_class = test_null(points, params.cells.to_f64().unwrap(), true);
+    eprintln!(
+        "  Class 1/1 done: [{:.3}s], {len} spacings, {c} collisions, p={}",
+        class_sw.lap(),
+        format_p_value(p_value(c as f64, null_class), pretty_p)
+    );
     (c, len)
 }
 
@@ -206,9 +241,11 @@ pub(crate) fn compute_spacings_bucketed<T: Cell>(
 ///
 /// The result is the same as that of [`run_birthday`].
 ///
-/// This function runs a single repetition, and it is called by [`run_test`].
-/// The parallel counterpart, [`run_birthday_parallel`], returns the same
-/// result.
+/// This function runs a single repetition, and it is called by [`run_test`],
+/// which announces the repetition and reports its time. The parallel
+/// counterpart, [`run_birthday_parallel`], returns the same result, and prints
+/// progress lines of the same form (on machines with many threads it names the
+/// phases of large intervals and classes differently).
 ///
 /// Returns the number of collisions among spacings and the number of points
 /// actually kept.
@@ -254,13 +291,13 @@ pub fn run_birthday_tradeoff<T: Cell, const DIM: usize, const DECIMATE: bool, co
     let mut end_state = snapshot;
     let mut total_coll = 0usize;
     let mut total_points = 0usize;
-    let mut sw = Stopwatch::new();
-    eprintln!("Birthday tradeoff over {num_passes} spacing-classes");
     // Times a class (i.e., a sweep over all intervals).
     let mut class_sw = Stopwatch::new();
     let cells_f64 = params.cells.to_f64().unwrap();
-    // The nominal null distribution of a class, for the progress p-values.
-    let null_class = Null::poisson((points as f64).powi(3) / (4.0 * cells_f64) / num_passes as f64);
+    // The nominal null distribution of a class, for the progress p-values
+    // (computed as in run_birthday_parallel, so that the two runners print the
+    // same values).
+    let null_class = test_null(points, cells_f64, true) / num_passes as f64;
 
     for j in pass_lo..pass_hi {
         let class_target = T::from_u64(j);
@@ -274,7 +311,7 @@ pub fn run_birthday_tradeoff<T: Cell, const DIM: usize, const DECIMATE: bool, co
             // Each interval requires a full scan, so we report progress.
             let mut isw = Stopwatch::new();
             eprint!(
-                "  Class {}/{} interval {}/{}: gen...",
+                "  Class {}/{}, interval {}/{}: gen...",
                 j + 1,
                 num_passes,
                 k + 1,
@@ -313,7 +350,8 @@ pub fn run_birthday_tradeoff<T: Cell, const DIM: usize, const DECIMATE: bool, co
                 continue;
             }
             eprint!("[{:.3}s] sort...", isw.lap());
-            T::sort_st(&mut scratch[..len]);
+            T::sort_mt(&mut scratch[..len]);
+            eprint!("[{:.3}s] filter...", isw.lap());
             let interval_min = scratch[0];
             let interval_max = scratch[len - 1];
             if global_min.is_none() {
@@ -369,7 +407,7 @@ pub fn run_birthday_tradeoff<T: Cell, const DIM: usize, const DECIMATE: bool, co
         // progress.
         let mut csw = Stopwatch::new();
         eprint!("  Class {}/{}, spacings: sort...", j + 1, num_passes);
-        T::sort_st(&mut class_buf[..class_len]);
+        T::sort_mt(&mut class_buf[..class_len]);
         eprint!("[{:.3}s] count...", csw.lap());
         let class_coll = count_adjacent_equals(&class_buf[..class_len]);
         eprintln!("[{:.3}s]", csw.lap());
@@ -396,7 +434,6 @@ pub fn run_birthday_tradeoff<T: Cell, const DIM: usize, const DECIMATE: bool, co
         }
     }
     *prng = end_state;
-    eprintln!("[{:.3}s] done.", sw.lap());
     (total_coll, total_points)
 }
 
@@ -534,8 +571,12 @@ pub fn run_birthday_parallel<T: Cell>(
         mode_suffix
     );
     eprintln!(
-        "u: {} t: {} cells: {:.0} expected collisions: {}",
-        args.u, t, cells, lambda
+        "u: {} t: {} cells: {:.0} expected collisions: {}{}",
+        args.u,
+        t,
+        cells,
+        lambda,
+        effective_cells_suffix(d, args.u, t)
     );
 
     let mut sw = Stopwatch::new();

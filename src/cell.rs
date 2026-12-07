@@ -7,8 +7,8 @@
 //! Cell indices.
 //!
 //! The [`Cell`] trait abstracts over the integer types ([`u32`], [`u64`], and
-//! [`u128`]) used to store cell indices, and [`cell_index`] and
-//! [`decimate_once`] draw cell indices from a generator.
+//! [`u128`]) used to store cell indices, and [`cell_index`],
+//! [`decimate_once`], and [`draw_keyed`] draw cell indices from a generator.
 
 use voracious_radix_sort::{RadixSort, ska_sort};
 
@@ -31,9 +31,12 @@ pub trait Cell:
     + std::ops::SubAssign
     + std::ops::AddAssign
 {
+    /// The value zero.
     const ZERO: Self;
 
+    /// Returns the value whose bits are the lowest bits of `x`.
     fn from_u64(x: u64) -> Self;
+    /// Returns the value whose bits are the lowest bits of `x`.
     fn from_u128(x: u128) -> Self;
     /// Returns the lowest 64 bits.
     fn low_u64(self) -> u64;
@@ -83,7 +86,7 @@ macro_rules! impl_cell {
                 }
             }
             fn sort_mt(v: &mut [Self]) {
-                v.voracious_mt_sort(parallelism());
+                RadixSort::voracious_mt_sort(v, parallelism());
             }
             fn sort_st(v: &mut [Self]) {
                 // We use an in-place MSD radix sort because, unlike

@@ -325,9 +325,9 @@ pub(crate) struct Sink<'a, T> {
     _slice: std::marker::PhantomData<&'a mut [T]>,
 }
 
-impl<'a, T: Cell> Sink<'a, T> {
+impl<'a, T: Copy> Sink<'a, T> {
     /// Creates an empty sink storing at most `slice.len()` elements in `slice`.
-    pub(crate) fn new(slice: &'a mut [T]) -> Self {
+    pub(crate) const fn new(slice: &'a mut [T]) -> Self {
         Self {
             ptr: slice.as_mut_ptr(),
             cap: slice.len(),
@@ -353,7 +353,7 @@ impl<'a, T: Cell> Sink<'a, T> {
     }
 
     /// Returns the number of elements appended.
-    pub(crate) fn len(self) -> usize {
+    pub(crate) const fn len(self) -> usize {
         self.len.into_inner()
     }
 }

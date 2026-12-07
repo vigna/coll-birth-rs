@@ -67,7 +67,7 @@ impl Null {
     };
 
     /// A Poisson null distribution with the given mean.
-    pub fn poisson(mean: f64) -> Self {
+    pub const fn poisson(mean: f64) -> Self {
         Null { mean, var: mean }
     }
 
@@ -182,7 +182,9 @@ pub struct PoissonTails {
 /// evaluate the complementary CDF at `coll - 1`. The case `coll == 0` is
 /// treated separately to avoid underflowing the [`u64`] argument.
 pub fn poisson_tails(coll: f64, lambda: f64) -> Option<PoissonTails> {
-    if !coll.is_finite() || coll < 0.0 || coll.fract() != 0.0 {
+    // u64::MAX as f64 is 2⁶⁴, the smallest integer that does not fit a u64
+    // (the cast below would saturate).
+    if !coll.is_finite() || coll < 0.0 || coll.fract() != 0.0 || coll >= u64::MAX as f64 {
         return None;
     }
     let coll_u = coll as u64;
@@ -215,6 +217,11 @@ pub fn expected_collisions(points: f64, cells: f64) -> f64 {
     // pass might keep zero or one point).
     if points <= 1.0 {
         return 0.0;
+    }
+    // With a single cell (e.g., a tradeoff pass covering one cell) all points
+    // but the first one collide, and the series below would diverge.
+    if cells <= 1.0 {
+        return points - 1.0;
     }
     if points / cells <= 0.1 {
         // Sparse case: lambda = sum_{i>=2} (-1)^i * C(points, i) * cells^(1-i).
@@ -262,7 +269,8 @@ pub fn expected_collisions(points: f64, cells: f64) -> f64 {
 /// [`ln_1p`]: f64::ln_1p
 /// [`exp_m1`]: f64::exp_m1
 pub fn collision_variance(points: f64, cells: f64) -> f64 {
-    if points <= 1.0 {
+    // With a single cell the count is constant.
+    if points <= 1.0 || cells <= 1.0 {
         return 0.0;
     }
     let a = (points * (-1.0 / cells).ln_1p()).exp();
@@ -345,6 +353,10 @@ pub fn null_tails(coll: f64, null: Null) -> Option<(f64, f64)> {
             binomial_tails(coll, null.mean / q, q, q_c)
         }
         NullKind::Normal => {
+            if null.var == 0.0 {
+                // The count is constant (e.g., all points lie in one cell).
+                return Some((f64::from(coll >= null.mean), f64::from(coll <= null.mean)));
+            }
             let normal = Normal::try_new(null.mean, null.var.sqrt()).ok()?;
             Some((normal.cdf(coll), normal.ccdf(coll - 1.0)))
         }
@@ -388,10 +400,10 @@ pub const P_FLOOR: f64 = 1e-307;
 /// Formats a *p*-value, optionally rendering values close to 1 as `1 − ε` for
 /// readability (and at full precision, however small ε is).
 ///
-/// No *p*-value is printed as 0 or 1, which would read as a degenerate value: a
-/// right tail below [`P_FLOOR`] prints as `1e-307`, and a left tail below
-/// [`P_FLOOR`] as `1 − 1e-307`. A left tail so small that 1 − ε rounds to 1 is
-/// printed as `1 − ε` also when `pretty_p` is false.
+/// No *p*-value returned by [`p_value`] is printed as 0 or 1, which would read
+/// as a degenerate value: a right tail below [`P_FLOOR`] prints as `1e-307`,
+/// and a left tail below [`P_FLOOR`] as `1 − 1e-307`. A left tail so small that
+/// 1 − ε rounds to 1 is printed as `1 − ε` also when `pretty_p` is false.
 pub fn format_p_value(p: PValue, pretty_p: bool) -> Cow<'static, str> {
     match p {
         PValue::Direct(v) => {
@@ -493,7 +505,7 @@ mod tests {
     fn test_right_tail_small_pvalue_is_plain() {
         let s = format_p_value(p_value(700.0, Null::poisson(1.0)), false);
         assert!(
-            !s.starts_with("1-") && s != "1",
+            s.parse::<f64>().is_ok_and(|p| p <= 1e-300),
             "right-tail anomaly must be a small p-value, got {s:?}"
         );
     }
@@ -837,12 +849,39 @@ mod tests {
         }
     }
 
+    // With a single cell the count is the number of points minus one: its
+    // p-value is 0.5, and any other count is impossible.
+    #[test]
+    fn test_single_cell_null() {
+        for points in [2.0, 3.0, 1000.0] {
+            let null = Null::collisions(points, 1.0);
+            assert_eq!((null.mean, null.var), (points - 1.0, 0.0));
+            assert!(matches!(p_value(points - 1.0, null), PValue::Direct(p) if p == 0.5));
+            assert!(matches!(p_value(points, null), PValue::Direct(p) if p == 0.0));
+            assert!(matches!(p_value(points - 2.0, null), PValue::NearOne(p) if p == 0.0));
+        }
+        // Zero or one point cannot collide.
+        for points in [0.0, 1.0] {
+            let null = Null::collisions(points, 1.0);
+            assert_eq!(null, Null::ZERO);
+            assert_eq!(format_p_value(p_value(0.0, null), false), "0.5");
+        }
+        // Two cells are an ordinary case: 3 points have 1 + 2 · (1/2)³ expected
+        // collisions.
+        let null = Null::collisions(3.0, 2.0);
+        assert!((null.mean - 1.25).abs() < 1e-3 && null.var > 0.0);
+        assert!(null_tails(1.0, null).is_some());
+    }
+
     // Invalid counts, counts at the mean, and counts beyond the support.
     #[test]
     fn test_p_value_edge_cases() {
         let null = Null::collisions(1e5, 1e6);
         assert_eq!(null.kind(), NullKind::Binomial);
         assert!(null_tails(-1.0, null).is_none() && null_tails(2.5, null).is_none());
+        // Counts that do not fit a u64 are rejected, too.
+        assert!(poisson_tails(2f64.powi(64), 1.0).is_none());
+        assert!(poisson_tails(2f64.powi(63), 1.0).is_some());
         for null in [
             Null::collisions(1e4, 1e7),
             null,

@@ -7,10 +7,12 @@
 //! Pseudorandom number generators selected at build time via [Cargo features].
 //!
 //! Exactly one feature must be enabled when building the crate; each variant
-//! exposes a single [`Prng`] type with a [`new(seed: u64) -> Self`][new]
+//! exposes a single [`Copy`] type [`Prng`] with a [`NAME`] constant (the name
+//! printed at the start of a run), a [`new(seed: u64) -> Self`][new]
 //! constructor, a [`next_u64(&mut self) -> u64`][next_u64] step function, and a
 //! [`try_skip(&mut self, n: u64) -> Result<(), ()>`][try_skip] method to skip
-//! ahead by `n` steps.
+//! ahead by `n` steps. All of them are required, and the Cargo feature of a
+//! generator must enable the internal `_prng` feature.
 //!
 //! [`try_skip(n)`][try_skip] must have the same effect as `n` calls to
 //! [`next_u64`][next_u64]. It must succeed for every `n`, or fail for every `n`
@@ -42,6 +44,7 @@
 //! family of parallel hyperplanes (see the [RANLUX example]).
 //!
 //! [Cargo features]: https://doc.rust-lang.org/cargo/reference/features.html
+//! [`NAME`]: Prng::NAME
 //! [new]: Prng::new
 //! [next_u64]: Prng::next_u64
 //! [try_skip]: Prng::try_skip
@@ -62,7 +65,7 @@ compile_error!(
 
 #[cfg(not(feature = "_prng"))]
 mod placeholder {
-    #[derive(Clone, Copy)]
+    #[derive(Clone, Copy, Debug)]
     pub struct Prng;
     impl Prng {
         pub const NAME: &str = "(no generator selected)";
@@ -137,7 +140,7 @@ macro_rules! mwc_128_64 {
     ($a1:expr) => {
         const MWC_A1: u64 = $a1;
 
-        #[derive(Clone, Copy)]
+        #[derive(Clone, Copy, Debug)]
         pub struct Prng {
             x: u64,
             c: u64,
@@ -193,7 +196,7 @@ macro_rules! mwc_192_64 {
     ($a2:expr) => {
         const MWC_A2: u64 = $a2;
 
-        #[derive(Clone, Copy)]
+        #[derive(Clone, Copy, Debug)]
         pub struct Prng {
             x: u64,
             y: u64,
@@ -258,7 +261,7 @@ macro_rules! mwc_256_64 {
     ($a3:expr) => {
         const MWC_A3: u64 = $a3;
 
-        #[derive(Clone, Copy)]
+        #[derive(Clone, Copy, Debug)]
         pub struct Prng {
             x: u64,
             y: u64,
@@ -325,7 +328,7 @@ macro_rules! mwc_128_32 {
     ($a3:expr) => {
         const MWC_A3: u32 = $a3;
 
-        #[derive(Clone, Copy)]
+        #[derive(Clone, Copy, Debug)]
         pub struct Prng {
             x: u32,
             y: u32,
@@ -441,7 +444,7 @@ mod lacunary {
     /// A three-dimensional test, which builds each point from three consecutive
     /// outputs starting from the first one, thus tests the nonoverlapping
     /// lacunary triples of the generator.
-    #[derive(Clone, Copy)]
+    #[derive(Clone, Copy, Debug)]
     pub struct Prng {
         mwc: Mwc,
         // The position in the current triple of the next output.
@@ -736,7 +739,7 @@ mod ranlux {
     }
 
     /// The subtract-with-borrow generator underlying RANLUX.
-    #[derive(Clone, Copy)]
+    #[derive(Clone, Copy, Debug)]
     struct Swb {
         /// The last 24 outputs, as a circular buffer.
         x: [u32; R],
@@ -822,7 +825,7 @@ mod ranlux {
         }
     }
 
-    #[derive(Clone, Copy)]
+    #[derive(Clone, Copy, Debug)]
     pub struct Prng {
         swb: Swb,
         /// The index in the period of the next output.
@@ -1003,7 +1006,7 @@ pub use ranlux::Prng;
 // ----- SplitMix -------------------------------------------------------------------
 
 #[cfg(feature = "splitmix")]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Prng {
     x: u64,
 }
@@ -1037,7 +1040,7 @@ impl Prng {
 // https://github.com/matteo65/Sirius64
 
 #[cfg(feature = "sirius64")]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Prng {
     x: u64,
 }
@@ -1068,25 +1071,42 @@ impl Prng {
 
 // ----- Trivial counters (sanity/baseline) ---------------------------------------------
 
+// This is the generator of the documentation on docs.rs: its items document
+// the interface that every generator provides (see also the module
+// documentation).
+
+/// A counter (*x* ↦ *x* + 1), useful only for sanity checks and as a baseline.
 #[cfg(feature = "incr")]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Prng {
     x: u64,
 }
 
 #[cfg(feature = "incr")]
 impl Prng {
+    /// The name of the generator, printed in the first line of the output.
     pub const NAME: &str = "incr (counter, x += 1)";
+
+    /// Creates a generator with the given seed.
     pub fn new(seed: u64) -> Self {
         Self { x: seed }
     }
 
+    /// Returns the next output; generators with fewer than 64 bits of output
+    /// return them in the upper bits.
     #[inline(always)]
     pub fn next_u64(&mut self) -> u64 {
         self.x = self.x.wrapping_add(1);
         self.x
     }
 
+    /// Skips `n` outputs, or returns an error, leaving the state unchanged, if
+    /// the generator cannot jump ahead.
+    ///
+    /// # Errors
+    ///
+    /// A generator that cannot jump ahead fails for every `n`, zero included;
+    /// all other generators never fail.
     pub fn try_skip(&mut self, n: u64) -> Result<(), ()> {
         self.x = self.x.wrapping_add(n);
         Ok(())
@@ -1096,7 +1116,7 @@ impl Prng {
 // ----- wyrand -------------------------------------------------------------------------
 
 #[cfg(feature = "wyrand")]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Prng {
     x: u64,
 }
@@ -1138,7 +1158,7 @@ fn splitmix(z: &mut u64) -> u64 {
 }
 
 #[cfg(feature = "xoroshiro128pp")]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Prng {
     s: [u64; 2],
 }
@@ -1273,7 +1293,7 @@ mod xoroshiro_tests {
 // ----- Romu family --------------------------------------------------------------------
 
 #[cfg(feature = "romuduo")]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Prng {
     x: u64,
     y: u64,
@@ -1304,7 +1324,7 @@ impl Prng {
 }
 
 #[cfg(feature = "romuduojr")]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Prng {
     x: u64,
     y: u64,
@@ -1334,7 +1354,7 @@ impl Prng {
 }
 
 #[cfg(feature = "romutrio")]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Prng {
     x: u64,
     y: u64,
@@ -1369,7 +1389,7 @@ impl Prng {
 }
 
 #[cfg(feature = "romutrio32")]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Prng {
     x: u32,
     y: u32,
@@ -1408,7 +1428,7 @@ impl Prng {
 // ----- 32-bit LCGs --------------------------------------------------------------------
 
 #[cfg(feature = "lcg_32_32_0xec65035")]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Prng {
     x: u32,
 }
@@ -1449,7 +1469,7 @@ impl Prng {
 }
 
 #[cfg(feature = "lcg_32_32_0x915f77f5")]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Prng {
     x: u32,
 }
@@ -1500,7 +1520,7 @@ macro_rules! lcg64 {
     ($a:expr) => {
         const LCG64_A: u64 = $a;
 
-        #[derive(Clone, Copy)]
+        #[derive(Clone, Copy, Debug)]
         pub struct Prng {
             x: u64,
         }
@@ -1577,7 +1597,7 @@ lcg64!(0x369dea0f31a53f85);
 // ----- Middle-square Weyl-sequence (Widynski) counter variant -------------------------
 
 #[cfg(feature = "MSWS-CTR")]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Prng {
     ctr: u64,
 }

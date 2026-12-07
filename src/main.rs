@@ -26,12 +26,12 @@ use coll_birth::stats::{NullKind, format_p_value, p_value};
 /// dropped without affecting the collision count (see `compute_spacings`). As a
 /// result, both tests use [`u32`] when `cells` ≤ 2³², [`u64`] when ≤ 2⁶⁴, and
 /// [`u128`] otherwise.
-fn dispatch<F32, F64, F128, R>(cells: &BigUint, f32: F32, f64: F64, f128: F128) -> R
-where
-    F32: FnOnce() -> R,
-    F64: FnOnce() -> R,
-    F128: FnOnce() -> R,
-{
+fn dispatch<R>(
+    cells: &BigUint,
+    f32: impl FnOnce() -> R,
+    f64: impl FnOnce() -> R,
+    f128: impl FnOnce() -> R,
+) -> R {
     if cells <= &BigUint::from(1u128 << 32) {
         f32()
     } else if cells <= &BigUint::from(1u128 << 64) {

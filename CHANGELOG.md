@@ -1,12 +1,25 @@
 # Change Log
 
-## [0.3.6] - 2026-12-05
+## [0.3.6] - 2026-12-07
+
+### Changed
+
+- Sequential runs print the same progress lines as parallel ones in every
+  mode.
+
+- The parallel birthday-spacings test with decimation reports the number of
+  effective cells in the header, as the other tests do.
 
 ### Improved
 
 - Without a tradeoff, the parallel birthday-spacings test computes spacings in
   place, as the sequential one does, and it uses half the memory; on machines
   with many cores the points are still sorted bucket by bucket.
+
+- All public types implement `Debug`.
+
+- The sequential birthday-spacings test with a tradeoff sorts intervals and
+  classes with the multithreaded sort, as every other test does.
 
 ### Fixed
 
@@ -16,6 +29,31 @@
 - The documentation states that `m` is the number of points kept in memory at
   a time, and that the birthday-spacings test with a tradeoff keeps also as
   many spacings; sizes are given in binary units.
+
+- The header of a parallel collision test with checkpoints (`-c -P`) now
+  reports also the memory of the thread regions of a stage, which follow the
+  accumulated points: with few checkpoints it was underestimated by up to a
+  factor of two.
+
+- With checkpoints (`-c`), the number of samples of a stage overflowed when
+  the samples to scan times the number of checkpoints reached 2⁶⁴ (e.g.,
+  2¹⁶ points with *t* · *d* = 32), and the run scanned a wrong number of
+  samples.
+
+- A test that would draw 2⁶⁴ outputs or more is rejected with an error
+  message instead of a panic.
+
+- With `-b` equal to *t* · (*u* − *d*) each pass covers a single cell, and
+  the progress lines printed `p=NaN`.
+
+- `--reps 0` is rejected: it used to run no repetition and to print a
+  *p*-value of 0.5.
+
+- The help of `-b` stated the saving in space and the slowdown with respect to
+  two different tests; an error message referred to a nonexistent `-m` option.
+
+- `poisson_tails` returns `None`, as documented, for counts that do not fit a
+  `u64`, instead of saturating.
 
 ## [0.3.5] - 2026-12-04
 

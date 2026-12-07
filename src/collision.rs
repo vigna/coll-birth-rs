@@ -16,9 +16,9 @@ use crate::cell::Cell;
 use crate::cli::Args;
 use crate::common::{
     GridParams, OrbitPartition, alloc_mmap, bin_overflow, bits_read_desc, buffer_size,
-    count_adjacent_equals, count_new_distinct, decimation_desc, effective_cells_suffix,
-    gen_unit_contiguous, generation_desc, headroom_desc, join_mode_parts, null_desc, scan_samples,
-    test_null,
+    checkpoint_target, count_adjacent_equals, count_new_distinct, decimation_desc,
+    effective_cells_suffix, gen_unit_contiguous, generation_desc, headroom_desc, join_mode_parts,
+    null_desc, scan_samples, test_null,
 };
 use crate::prng::Prng;
 use crate::stats::{Null, format_p_value, p_value};
@@ -30,27 +30,51 @@ use crate::util::Stopwatch;
 /// more powerful alternatives using the same amount of memory, and
 /// [`run_test_parallel`] is the parallel counterpart of all three.
 ///
+/// The progress line is that of a tradeoff with a single pass, as printed by
+/// [`run_collision_tradeoff`] and [`run_test_parallel`]; its *p*-value is
+/// formatted as if `--pretty-p` were not given ([`run_test`] honors the
+/// option).
+///
 /// Returns the number of collisions and the number of points; the latter is
 /// always `buf.len()` (other runners return the number of points actually kept,
 /// on which the null distribution is conditioned).
+///
+/// [`run_test`]: crate::common::run_test
 pub fn run_collision<T: Cell, const DIM: usize, const FULL: bool>(
     prng: &mut Prng,
     params: &GridParams,
     buf: &mut [T],
 ) -> (usize, usize) {
+    run_collision_plain::<T, DIM, FULL>(prng, params, buf, false)
+}
+
+/// Runs a collision test as [`run_collision`], printing *p*-values close to 1
+/// in the form 1 − ε if `pretty_p` is true.
+pub(crate) fn run_collision_plain<T: Cell, const DIM: usize, const FULL: bool>(
+    prng: &mut Prng,
+    params: &GridParams,
+    buf: &mut [T],
+    pretty_p: bool,
+) -> (usize, usize) {
+    eprint!("Pass 1/1: gen...");
     let mut sw = Stopwatch::new();
-    eprint!("Generating points...");
     for x in buf.iter_mut() {
         *x = params.draw::<T, DIM, FULL>(prng);
     }
 
-    eprint!("[{:.3}s] sorting...", sw.lap());
+    eprint!("[{:.3}s] sort...", sw.lap());
     T::sort_mt(buf);
 
-    eprint!("[{:.3}s] counting collisions...", sw.lap());
+    eprint!("[{:.3}s] count...", sw.lap());
     let c = count_adjacent_equals(buf);
 
-    eprintln!("[{:.3}s] done.", sw.lap());
+    let elapsed = sw.lap();
+    let null = Null::collisions(buf.len() as f64, params.cells.to_f64().unwrap());
+    eprintln!(
+        "[{elapsed:1.3}s], {} points, {c} collisions, p={}",
+        buf.len(),
+        format_p_value(p_value(c as f64, null), pretty_p)
+    );
     (c, buf.len())
 }
 
@@ -212,11 +236,9 @@ pub fn run_collision_decimate<T: Cell, const DIM: usize, const FULL: bool>(
     let scan_len = scan_samples(points, t, d);
 
     if !checkpoints {
+        // The progress line is that of a single pass, as in run_test_parallel.
+        eprint!("Pass 1/1: gen...");
         let mut sw = Stopwatch::new();
-        eprint!(
-            "Scanning {scan_len} samples (decimating low {} bits per dimension)...",
-            d
-        );
         let mut len = 0usize;
         for _ in 0..scan_len {
             if let Some(x) = params.draw_decimate_once::<T, DIM, FULL>(prng) {
@@ -229,7 +251,12 @@ pub fn run_collision_decimate<T: Cell, const DIM: usize, const FULL: bool>(
         T::sort_mt(&mut buf[..len]);
         eprint!("[{:.3}s] count...", sw.lap());
         let c = count_adjacent_equals(&buf[..len]);
-        eprintln!("[{:.3}s] {len} points done.", sw.lap());
+        let elapsed = sw.lap();
+        let null = Null::collisions(len as f64, effective_cells);
+        eprintln!(
+            "[{elapsed:1.3}s], {len} points, {c} collisions, p={}",
+            format_p_value(p_value(c as f64, null), pretty_p)
+        );
         return (c, len);
     }
 
@@ -244,7 +271,7 @@ pub fn run_collision_decimate<T: Cell, const DIM: usize, const FULL: bool>(
     let mut scanned = 0usize; // cumulative samples scanned
     let mut c = 0usize;
     for k in 1..=num_checkpoints {
-        let target_scanned = scan_len * k / num_checkpoints;
+        let target_scanned = checkpoint_target(scan_len, k, num_checkpoints);
         let stage = target_scanned - scanned;
         let mut sw = Stopwatch::new();
         eprint!("Checkpoint {}/{}: gen...", k, num_checkpoints);
@@ -290,9 +317,11 @@ pub fn run_collision_decimate<T: Cell, const DIM: usize, const FULL: bool>(
 /// that of [`run_test`]. Without tradeoff there is a single pass; with tradeoff
 /// there are 2ᵇ passes, as in [`run_collision_tradeoff`].
 ///
-/// After each pass, the regions are compacted, and the whole buffer is sorted
-/// and scanned to count collisions, without any merge. Only one pass is in
-/// memory at any time, as in the sequential case.
+/// After each pass, the regions are compacted, and collisions are counted
+/// without any merge: the whole buffer is sorted and scanned or, on machines
+/// with many threads, processed bucket by bucket (in this case the progress
+/// line names the phases differently). Only one pass is in memory at any time,
+/// as in the sequential case.
 ///
 /// Differently from the sequential runners called by [`run_test`], this
 /// function runs all repetitions, prints the header, and selects modes at run
@@ -349,12 +378,34 @@ pub fn run_test_parallel<T: Cell>(
     let buf_len = |i: usize| buffer_size(chunk(i), partition_bits);
     let total_buf: usize = (0..num_cpus).map(buf_len).sum();
     let split_desc = partition.split_desc();
-    // The buffer holds one bin of the scan, as in run_test. Note that the
-    // headroom is larger, because each thread region has its own, and smaller
-    // bins need proportionally more headroom.
+    // With checkpoints (which require decimation and exclude tradeoff) there
+    // are ⌊√2ᵗᵈ⌋ stages, as in run_collision_decimate: a buffer of capacity
+    // acc_cap accumulates the points of all stages, and each stage generates
+    // its points into thread regions of capacity thread_cap.
+    let checkpoint_layout = args.checkpoints.then(|| {
+        let num_checkpoints =
+            (2.0f64.powf((args.t * d) as f64 / 2.0) as usize).clamp(1, scan_total);
+        let acc_cap = buffer_size(scan_total, partition_bits);
+        let max_stage = scan_total.div_ceil(num_checkpoints);
+        let thread_cap = buffer_size(max_stage.div_ceil(num_cpus) + 1, partition_bits).max(1);
+        (num_checkpoints, acc_cap, max_stage, thread_cap)
+    });
+    // The number of elements in memory, and the number of samples of which
+    // they hold one bin, as in run_test. With checkpoints, the thread regions
+    // of a stage follow the points of the previous stages, hence the
+    // accumulator is followed by room for a whole stage.
+    let (live_elems, live_samples) = match checkpoint_layout {
+        Some((_, acc_cap, max_stage, thread_cap)) => (
+            acc_cap + thread_cap * num_cpus,
+            scan_total as f64 + max_stage as f64,
+        ),
+        None => (total_buf, scan_total as f64),
+    };
+    // Note that the headroom is larger than in run_test, because each thread
+    // region has its own, and smaller bins need proportionally more headroom.
     let headroom_suffix = headroom_desc(
-        total_buf,
-        (scan_total as f64) / 2.0f64.powi(partition_bits as i32),
+        live_elems,
+        live_samples / 2.0f64.powi(partition_bits as i32),
         partition_bits,
     );
     eprintln!(
@@ -369,7 +420,7 @@ pub fn run_test_parallel<T: Cell>(
         points >> tradeoff_b,
         // We compute in floating point because the size in bytes might overflow
         // a usize (in which case alloc_mmap will fail later).
-        total_buf as f64 * size_of::<T>() as f64 / 2.0f64.powi(30),
+        live_elems as f64 * size_of::<T>() as f64 / 2.0f64.powi(30),
         headroom_suffix,
         mode_suffix
     );
@@ -407,14 +458,8 @@ pub fn run_test_parallel<T: Cell>(
     // sorted points of each stage after those of the previous stages;
     // collisions are counted incrementally (see count_new_distinct), and runs
     // are never merged.
-    if args.checkpoints {
+    if let Some((num_checkpoints, acc_cap, _, thread_cap)) = checkpoint_layout {
         let effective_cells_f64 = cells.to_f64().unwrap();
-        // ⌊√2ᵗᵈ⌋ stages, computed as in run_collision_decimate.
-        let num_checkpoints =
-            (2.0f64.powf((args.t * d) as f64 / 2.0) as usize).clamp(1, scan_total);
-        let acc_cap = buffer_size(scan_total, partition_bits);
-        let max_stage = scan_total.div_ceil(num_checkpoints);
-        let thread_cap = buffer_size(max_stage.div_ceil(num_cpus) + 1, partition_bits).max(1);
         // All thread regions of a stage have the same capacity.
         let stage_caps: Box<[usize]> = vec![thread_cap; num_cpus].into_boxed_slice();
         let stage_buf_len = thread_cap * num_cpus;
@@ -430,7 +475,7 @@ pub fn run_test_parallel<T: Cell>(
             for k in 1..=num_checkpoints {
                 let mut psw = Stopwatch::new();
                 eprint!("Checkpoint {}/{}: gen...", k, num_checkpoints);
-                let target_scanned = scan_total * k / num_checkpoints;
+                let target_scanned = checkpoint_target(scan_total, k, num_checkpoints);
                 let stage = target_scanned - scanned;
                 // There cannot be more threads than samples because boundaries
                 // must be smaller than the stage length.

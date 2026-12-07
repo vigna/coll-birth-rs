@@ -16,10 +16,10 @@ use num::BigUint;
 use num::traits::ToPrimitive;
 use rayon::prelude::*;
 
-use crate::birthday::{run_birthday, run_birthday_tradeoff};
+use crate::birthday::{run_birthday_plain, run_birthday_tradeoff};
 use crate::cell::{Cell, cell_index, decimate_once, draw_keyed};
 use crate::cli::Args;
-use crate::collision::{run_collision, run_collision_decimate, run_collision_tradeoff};
+use crate::collision::{run_collision_decimate, run_collision_plain, run_collision_tradeoff};
 use crate::prng::Prng;
 use crate::stats::{
     MAX_DENSITY, Null, NullKind, VARIANCE_MAXIMIZING_DENSITY, format_p_value, p_value,
@@ -130,6 +130,16 @@ pub(crate) fn scan_samples(points: usize, t: usize, d: usize) -> usize {
         .expect("points · 2ᵗᵈ overflows usize")
 }
 
+/// Returns the number of samples scanned up to checkpoint `k` (one-based) out
+/// of `num_checkpoints`, that is, ⌊`scan_len` · `k` / `num_checkpoints`⌋.
+///
+/// The product is computed with 128 bits, as with many checkpoints it does not
+/// fit a [`usize`] (there are ⌊√2ᵗᵈ⌋ checkpoints, and the scan is 2ᵗᵈ times the
+/// number of points).
+pub(crate) fn checkpoint_target(scan_len: usize, k: usize, num_checkpoints: usize) -> usize {
+    (scan_len as u128 * k as u128 / num_checkpoints as u128) as usize
+}
+
 /// Returns the header description of the bits of each output used by the test.
 pub(crate) fn bits_read_desc(s: usize) -> String {
     if s == 0 {
@@ -200,6 +210,7 @@ pub(crate) fn effective_cells_suffix(d: usize, u: usize, t: usize) -> String {
 }
 
 /// The parameters of a test grid.
+#[derive(Clone, Debug)]
 pub struct GridParams<'a> {
     /// The base-2 logarithm *u* of the number of subdivisions per dimension.
     pub u: usize,
@@ -386,7 +397,7 @@ impl OrbitPartition {
     }
 
     /// Returns the header description of how the orbit is split.
-    pub(crate) fn split_desc(&self) -> &'static str {
+    pub(crate) const fn split_desc(&self) -> &'static str {
         if self.skip_capable {
             "jump-ahead"
         } else {
@@ -854,14 +865,14 @@ pub fn compute_lambda_and_points(args: &Args, cells: &BigUint) -> (f64, usize) {
         let max_points = (effective_cells_f64.powf(5.0 / 12.0)
             / (2.0 * args.reps as f64).powf(1.0 / 3.0)) as usize;
         // As for collisions, the number of points is m · 2ᵇ.
-        let m = args.m.unwrap_or(max_points / pass_factor.max(1));
+        let m = args.m.unwrap_or(max_points / pass_factor);
         points = m.checked_mul(pass_factor).unwrap_or_else(|| {
             Args::die("the number of points m · 2ᵇ overflows the address space (reduce m or b)")
         });
         if points > max_points {
             Args::die(
                 "the given combination of memory, repetitions and cells is out of range \
-                 (omit -m to use the maximum)",
+                 (omit m to use the maximum)",
             );
         }
         test_null(points, effective_cells_f64, true)
@@ -904,6 +915,23 @@ pub fn compute_lambda_and_points(args: &Args, cells: &BigUint) -> (f64, usize) {
         Args::die(&format!(
             "the number of points ({points}) is smaller than 10000"
         ));
+    }
+
+    // The samples scanned by a repetition are indexed by a usize, and the
+    // outputs of all repetitions are reached by jump-ahead with a u64 offset.
+    let d = args.decimation_bits.unwrap_or(0);
+    let outputs = 1u128
+        .checked_shl((args.t * d) as u32)
+        .and_then(|factor| factor.checked_mul(points as u128))
+        .filter(|&samples| usize::try_from(samples).is_ok())
+        .and_then(|samples| samples.checked_mul(args.t as u128))
+        .and_then(|outputs| outputs.checked_mul(args.reps as u128))
+        .filter(|&outputs| u64::try_from(outputs).is_ok());
+    if outputs.is_none() {
+        Args::die(
+            "the test would draw 2⁶⁴ outputs or more (reduce m, the tradeoff or decimation bits, \
+             or the repetitions)",
+        );
     }
 
     (null.mean, points)
@@ -965,13 +993,22 @@ pub fn run_test<T: Cell>(args: &Args, points: usize, cells: &BigUint, lambda: f6
         partition_bits,
     );
 
+    // The passes of a tradeoff (1 when there is none).
+    let num_passes = 1u64 << tradeoff_b;
     let mut mode_parts: Vec<String> = Vec::new();
     if tradeoff_b > 0 {
-        mode_parts.push(format!(
-            "tradeoff on {} top bits over {} passes",
-            tradeoff_b,
-            1u64 << tradeoff_b
-        ));
+        mode_parts.push(if args.birthday_spacings {
+            // Two levels, as in run_birthday_parallel.
+            format!(
+                "tradeoff on {} top bits over {} value intervals x {} spacing classes",
+                tradeoff_b, num_passes, num_passes
+            )
+        } else {
+            format!(
+                "tradeoff on {} top bits over {} passes",
+                tradeoff_b, num_passes
+            )
+        });
     }
     if d > 0 {
         mode_parts.push(decimation_desc(d, args.t));
@@ -1030,7 +1067,16 @@ pub fn run_test<T: Cell>(args: &Args, points: usize, cells: &BigUint, lambda: f6
     let mut sw = Stopwatch::new();
     let mut tot: u128 = 0;
     let mut null_sum = Null::ZERO;
-    for _rep in 1..=args.reps {
+    for rep in 1..=args.reps {
+        // The birthday-spacings test announces each repetition, and reports
+        // its time, as run_birthday_parallel does.
+        let mut rep_sw = Stopwatch::new();
+        if args.birthday_spacings {
+            eprintln!(
+                "Rep {}/{}: {} value intervals x {} spacing classes",
+                rep, args.reps, num_passes, num_passes
+            );
+        }
         // go!(DIM) expands the FULL/DECIMATE/mode matrix for one DIM literal,
         // and the outer match picks DIM (0 means that the dimension is known
         // only at run time).
@@ -1078,18 +1124,34 @@ pub fn run_test<T: Cell>(args: &Args, points: usize, cells: &BigUint, lambda: f6
                         }
                     } else {
                         match (decimating, full) {
-                            (false, false) => run_birthday::<T, $dim, false, false>(
-                                &mut prng, &params, buf, points,
+                            (false, false) => run_birthday_plain::<T, $dim, false, false>(
+                                &mut prng,
+                                &params,
+                                buf,
+                                points,
+                                args.pretty_p,
                             ),
-                            (true, false) => run_birthday::<T, $dim, true, false>(
-                                &mut prng, &params, buf, points,
+                            (true, false) => run_birthday_plain::<T, $dim, true, false>(
+                                &mut prng,
+                                &params,
+                                buf,
+                                points,
+                                args.pretty_p,
                             ),
-                            (false, true) => run_birthday::<T, $dim, false, true>(
-                                &mut prng, &params, buf, points,
+                            (false, true) => run_birthday_plain::<T, $dim, false, true>(
+                                &mut prng,
+                                &params,
+                                buf,
+                                points,
+                                args.pretty_p,
                             ),
-                            (true, true) => {
-                                run_birthday::<T, $dim, true, true>(&mut prng, &params, buf, points)
-                            }
+                            (true, true) => run_birthday_plain::<T, $dim, true, true>(
+                                &mut prng,
+                                &params,
+                                buf,
+                                points,
+                                args.pretty_p,
+                            ),
                         }
                     }
                 } else if tradeoff_b > 0 {
@@ -1140,9 +1202,9 @@ pub fn run_test<T: Cell>(args: &Args, points: usize, cells: &BigUint, lambda: f6
                         )
                     }
                 } else if full {
-                    run_collision::<T, $dim, true>(&mut prng, &params, buf)
+                    run_collision_plain::<T, $dim, true>(&mut prng, &params, buf, args.pretty_p)
                 } else {
-                    run_collision::<T, $dim, false>(&mut prng, &params, buf)
+                    run_collision_plain::<T, $dim, false>(&mut prng, &params, buf, args.pretty_p)
                 }
             }};
         }
@@ -1164,24 +1226,29 @@ pub fn run_test<T: Cell>(args: &Args, points: usize, cells: &BigUint, lambda: f6
         // number is random under decimation, to avoid overdispersion.
         let null_rep = test_null(used, effective_cells_f64, args.birthday_spacings);
         null_sum += null_rep;
+        let rep_time = if args.birthday_spacings {
+            format!("[{:.3}s] ", rep_sw.lap())
+        } else {
+            String::new()
+        };
         if args.pass.is_some() {
             // With --pass, used is the number of points of one pass, and a
             // p-value would be meaningless: main will print the count and the
             // share of the null distribution.
             if args.reps > 1 {
-                eprintln!("{c}\tcombined: {tot}");
+                eprintln!("{rep_time}{c}\tcombined: {tot}");
             } else {
-                eprintln!("{c}");
+                eprintln!("{rep_time}{c}");
             }
         } else {
             let rep_p = format_p_value(p_value(c as f64, null_rep), args.pretty_p);
             if args.reps > 1 {
                 eprintln!(
-                    "{c}\tp={rep_p}\tcombined: {tot}\tp={}",
+                    "{rep_time}{c}\tp={rep_p}\tcombined: {tot}\tp={}",
                     format_p_value(p_value(tot as f64, null_sum), args.pretty_p)
                 );
             } else {
-                eprintln!("{c}\tp={rep_p}");
+                eprintln!("{rep_time}{c}\tp={rep_p}");
             }
         }
     }
@@ -1216,6 +1283,43 @@ mod prescan_tests {
         let mut e = end;
         let expected_end = seed.wrapping_add((total * t) as u64).wrapping_add(1);
         assert_eq!(e.next_u64(), expected_end, "chained end state landed wrong");
+    }
+}
+
+// Tests of checkpoint_target (no generator is involved).
+#[cfg(test)]
+mod checkpoint_tests {
+    use super::*;
+
+    // The targets are those of the plain formula when it does not overflow,
+    // they are nondecreasing, and the last one is the length of the scan.
+    #[test]
+    fn test_checkpoint_target_small() {
+        for (scan_len, num) in [(1000usize, 1usize), (1000, 7), (12_345, 100), (16, 16)] {
+            let mut prev = 0;
+            for k in 1..=num {
+                let target = checkpoint_target(scan_len, k, num);
+                assert_eq!(target, scan_len * k / num);
+                assert!(target >= prev);
+                prev = target;
+            }
+            assert_eq!(prev, scan_len);
+        }
+    }
+
+    // With 2⁴⁸ samples and 2¹⁶ checkpoints (e.g., t · d = 32 and 2¹⁶ points)
+    // the product for the last checkpoint is 2⁶⁴.
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn test_checkpoint_target_large() {
+        let (scan_len, num) = (1usize << 48, 1usize << 16);
+        assert_eq!(checkpoint_target(scan_len, num, num), scan_len);
+        assert_eq!(
+            checkpoint_target(scan_len, num - 1, num),
+            scan_len - (1 << 32)
+        );
+        assert_eq!(checkpoint_target(usize::MAX, 3, 3), usize::MAX);
+        assert_eq!(checkpoint_target(usize::MAX, 1, 3), usize::MAX / 3);
     }
 }
 

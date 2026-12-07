@@ -79,12 +79,13 @@ makes the number of _kept_ tuples random) turns the point count into a mean:
   for its second level.
 
 Note that the memory actually _allocated_ is a different quantity. In tradeoff
-or decimation mode it exceeds _m_ by a few percent (to account for the small
-balls-into-bins variations), and the excess is reported in the run header as a
-percentage after the memory figure; in plain mode it is exactly _m_. Moreover,
-the birthday-spacings test with a tradeoff keeps the points of an interval and
-the spacings of a class in two separate buffers, and thus it allocates
-about 2*m* locations.
+or decimation mode it exceeds _m_, to account for the balls-into-bins
+variations: by less than one percent in large tests, but by much more in small
+ones, where the variations are relatively larger. The excess is reported in the
+run header as a percentage after the memory figure; in plain mode the memory is
+exactly _m_. Moreover, the birthday-spacings test with a tradeoff keeps the
+points of an interval and the spacings of a class in two separate buffers, and
+thus it allocates about 2*m* locations.
 
 The driver generates points from the selected PRNG, then sorts the resulting
 cell indices and either counts collisions or measures the distribution of
@@ -145,11 +146,11 @@ and then a single _p_-value is computed.
 # Comparison of techniques
 
 Given a budget of _m_ memory locations, a space-time tradeoff on _b_ bits,
-decimation with 2*b*/_t_ bits per dimension, or performing 2*²ᵇ* repetitions will use the same
-number of calls to the generator, and will end up comparing against the same
-mean. The amount of sorted data is the number of memory locations for the
-decimated test; the space-time tradeoff adds a factor of 2*ᵇ*, and repetitions
-add a factor of 2*²ᵇ*.
+decimation with 2*b*/_t_ bits per dimension, or performing 2*²ᵇ* repetitions
+will use the same number of calls to the generator, and will end up comparing
+against the same mean. The amount of sorted data is the number of memory
+locations for the decimated test; the space-time tradeoff adds a factor of
+2*ᵇ*, and repetitions add a factor of 2*²ᵇ*.
 
 If there are no collisions, the _p_-values will be the same. However, if there
 are too many collisions, different techniques will yield different statistics
@@ -295,7 +296,7 @@ The name printed in the `Generator:` line reflects the modifiers in use.
   MWC64X]:
 
   ```text
-  cargo run -r -F mwc_192_64_0xff4e24dd418f5433,MWCX -- 36 3 -B -P
+  cargo run -r -F mwc_192_64_0xff4e24dd418f5433,MWCX -- 36 3 2000000000 -B -P -b 6
   ```
 
 - `LACUNARY` can be combined with any `mwc_*` feature (and with `MWCX`) to test
@@ -305,7 +306,7 @@ The name printed in the `Generator:` line reflects the modifiers in use.
   then build each point from a lacunary triple:
 
   ```text
-  cargo run -r -F mwc_192_64_0xff4e24dd418f5433,LACUNARY -- 36 3 -B -P
+  cargo run -r -F mwc_192_64_0xff4e24dd418f5433,LACUNARY -- 36 3 2000000000 -B -P -b 6
   ```
 
 - `LACUNARY` can also be combined with any `ranlux_*` feature: in this case, the
@@ -315,16 +316,19 @@ The name printed in the `Generator:` line reflects the modifiers in use.
 
 # Adding your own generator
 
-To add a new generator, add a feature in `Cargo.toml` and a corresponding
-implementation in the [`prng`] module. If skipping is possible, you can
-implement the [`try_skip`] method, which must succeed for every offset or for
-none (see the [`prng`] module documentation).
+To add a new generator, add a feature in `Cargo.toml` (it must enable the
+internal `_prng` feature, as the existing ones do) and a corresponding `Prng`
+type in the [`prng`] module: a `Copy` type with a `NAME` constant and the
+methods `new`, `next_u64`, and [`try_skip`]. The latter must succeed for every
+offset or for none: a generator that cannot jump ahead always returns an error
+(see the [`prng`] module documentation).
 
 # Example: WyRand
 
-[WyRand] is a simple 64-bit generator with 64 bits of state. It increments a counter and
-applies a hash using ideas from [Wyhash]. While the generator passes all common statistical
-tests, the hash is not sufficient to hide the bias from a large-scale collision test:
+[WyRand] is a simple 64-bit generator with 64 bits of state. It increments a
+counter and applies a hash using ideas from [Wyhash]. While the generator passes
+all common statistical tests, the hash is not sufficient to hide the bias from a
+large-scale collision test:
 
 ```text
 cargo run -r -F wyrand -- 64 1 8000000000 -b 3 -P
@@ -491,15 +495,17 @@ Test completed in 0.15 seconds
 ```
 
 Thus, luxury levels 0 and 1 fail direct tests, and luxury levels 2 and 3 fail
-targeted tests. We estimate that a direct failure at level 2 would require a
-birthday-spacings test with *u* = 2 and *t* = 48 on about 2⁴² points, that is,
-about 110 TiB of RAM, or about ten years on a 192-core machine with 752 GiB of
-RAM using a space-time tradeoff. The test at luxury level 3, the default, needs
-a space-time tradeoff, too (`cargo run -r -F ranlux_3,LACUNARY -- 6 16
-17179869184 -B -b 4 -P`), and took 2.4 days on a 192-core machine with 514 GiB
-of RAM; direct tests cannot see the relation at level 3, as it spans 46 kept
-outputs. Luxury level 4 has not been tested, and its coefficients require more
-than 128 bits of cell index.
+targeted tests. A direct failure at level 2 appears to be out of reach: by our
+estimates, the most promising direct test (birthday spacings with *u* = 2 and
+*t* = 48) would need about 2⁴² points, whereas on that grid the Poisson
+approximation of the test is reliable for fewer than 2⁴⁰ points (the tool,
+following [TestU01], accepts no more); moreover, the run would take about ten
+years on a 192-core machine with 752 GiB of RAM using a space-time tradeoff.
+The test at luxury level 3, the default, needs a space-time tradeoff, too
+(`cargo run -r -F ranlux_3,LACUNARY -- 6 16 17179869184 -B -b 4 -P`), and took
+2.4 days and 514 GiB of RAM on a 192-core machine; direct tests cannot see the
+relation at level 3, as it spans 46 kept outputs. Luxury level 4 has not been
+tested, and its coefficients require more than 128 bits of cell index.
 
 # Acknowledgments
 

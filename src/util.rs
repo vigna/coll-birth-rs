@@ -47,9 +47,11 @@ pub fn parallelism() -> usize {
 
 /// A stopwatch measuring the time elapsed between successive calls to
 /// [`Stopwatch::lap`].
+#[derive(Clone, Debug)]
 pub struct Stopwatch(Instant);
 
 impl Stopwatch {
+    /// Creates a stopwatch whose first lap starts now.
     pub fn new() -> Self {
         Self(Instant::now())
     }

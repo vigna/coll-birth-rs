@@ -78,6 +78,7 @@ jobs:
           - "ranlux_3,LACUNARY"
           - "ranlux_4,LACUNARY"
           - sirius64
+          - xoroshiro128pp
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
@@ -139,6 +140,7 @@ jobs:
           - "ranlux_3,LACUNARY"
           - "ranlux_4,LACUNARY"
           - sirius64
+          - xoroshiro128pp
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable

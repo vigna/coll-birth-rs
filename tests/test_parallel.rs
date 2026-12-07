@@ -303,3 +303,42 @@ fn test_faithful_birthday_boundary_u32_matches_sequential() {
         "boundary-width parallel birthday must equal sequential"
     );
 }
+
+// Parallel and sequential checkpoints must agree also when there are
+// collisions, some of them between points of different stages (here λ = 128).
+// The test runs only with splitmix because buffers are sized assuming that
+// points are spread evenly among bins.
+#[cfg(feature = "splitmix")]
+#[test]
+fn test_parallel_checkpoints_with_collisions_match_sequential() {
+    let mut args = make_args(16, 2, 1 << 18, None, 0x0C0C_0C0C_0000_0003);
+    args.decimation_bits = Some(2);
+    args.checkpoints = true;
+    let cells = BigUint::from(2u32)
+        .pow((args.u - 2) as u32)
+        .pow(args.t as u32); // 2²⁸
+    let (lambda, points) = compute_lambda_and_points(&args, &cells);
+    let seq = run_test::<u32>(&args, points, &cells, lambda);
+    let par1 = run_test_parallel::<u32>(&args, points, &cells, lambda, 1);
+    let par4 = run_test_parallel::<u32>(&args, points, &cells, lambda, 4);
+    assert!(seq.0 > 0, "the test must observe collisions");
+    assert_eq!(par1, seq);
+    assert_eq!(par4, seq);
+}
+
+// Same, for birthday spacings with decimation (here λ ≈ 116).
+#[cfg(feature = "splitmix")]
+#[test]
+fn test_faithful_birthday_decimation_with_collisions_matches_sequential() {
+    let mut args = make_args(22, 2, 80_000, None, 5);
+    args.birthday_spacings = true;
+    args.decimation_bits = Some(2);
+    let cells = BigUint::from(2u32)
+        .pow((args.u - 2) as u32)
+        .pow(args.t as u32); // 2⁴⁰
+    let (lambda, points) = compute_lambda_and_points(&args, &cells);
+    let seq = run_test::<u64>(&args, points, &cells, lambda);
+    let par3 = run_birthday_parallel::<u64>(&args, points, &cells, lambda, 3);
+    assert!(seq.0 > 0, "the test must observe coincident spacings");
+    assert_eq!(par3, seq);
+}

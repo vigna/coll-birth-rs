@@ -28,26 +28,31 @@ pub struct Args {
     /// the test is m · 2ᵇ (approximate when decimating), and the number of
     /// calls to the generator is t · m · (2ᵇ)² · 2ᵗᵈ (t · m · (2ᵇ)³ · 2ᵗᵈ for
     /// birthday spacings); by default, the number of points is ⌊1.256431 · k⌋
-    /// for collisions on k cells and ⌊k⁵ᐟ¹² / (2r)¹ᐟ³⌋ for birthday spacings
-    /// with r repetitions (required when decimating).​
+    /// for collisions on k cells (at most 1.26 · k are accepted) and ⌊k⁵ᐟ¹² /
+    /// (2r)¹ᐟ³⌋, which is also the maximum, for birthday spacings with r
+    /// repetitions; there must be at least 10⁴ points, and m is required when
+    /// decimating.​
     pub m: Option<usize>,
 
     /// Left-shift the PRNG output by this many bits before extracting cell indices.​
     #[arg(short, long = "shift", default_value_t = 0)]
     pub s: usize,
 
-    /// Use a time-space tradeoff on the top b bits of the combined index: uses 2ᵇ
-    /// times less space, slower by (2ᵇ)² for collisions and (2ᵇ)³ for birthdays.​
+    /// Use a time-space tradeoff on the top b bits of the combined index (1 ≤ b
+    /// ≤ t · (u − d)): with respect to a test without tradeoff on the same
+    /// points, it uses 2ᵇ times less space, and 2ᵇ times as many calls to the
+    /// generator for collisions, (2ᵇ)² for birthday spacings.​
     #[arg(short = 'b', long, value_name = "b")]
     pub tradeoff_bits: Option<usize>,
 
     /// Use decimation to keep only tuples in which every coordinate's lowest d
-    /// bits are zero; a fixed number m · 2ᵇ · 2ᵗᵈ samples are scanned, keeping
-    /// about m · 2ᵇ.​
+    /// bits (1 ≤ d < u) are zero; a fixed number m · 2ᵇ · 2ᵗᵈ samples are
+    /// scanned, keeping about m · 2ᵇ.​
     #[arg(short = 'd', long, value_name = "d")]
     pub decimation_bits: Option<usize>,
 
-    /// Print progressive p-values at ⌊√(2ᵗᵈ)⌋ uniform checkpoints; works with -P.​
+    /// Print progressive p-values at ⌊√(2ᵗᵈ)⌋ uniform checkpoints; requires -d,
+    /// is incompatible with -b and -B, and works with -P.​
     #[arg(
         short = 'c',
         long,
@@ -103,6 +108,11 @@ impl Args {
         }
         if self.u < 1 {
             Self::die("u must be at least 1");
+        }
+        // Without repetitions there is no test, but the final line would
+        // nonetheless report a p-value.
+        if self.reps < 1 {
+            Self::die("--reps must be at least 1");
         }
         // The generator returns lacunary tuples, and only a test of the same
         // dimension builds each point from one of them.
